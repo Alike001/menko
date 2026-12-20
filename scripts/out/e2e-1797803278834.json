@@ -1,0 +1,60 @@
+{
+  "region": "as",
+  "battle": "G85bJ5Fkrf9EHhCeVxwgZn1mrSu2wKp4BqMyG559cnpE",
+  "values": [
+    41.412975,
+    64.96621
+  ],
+  "proof": [
+    {
+      "step": "create_battle",
+      "layer": "Solana",
+      "link": "https://explorer.solana.com/tx/Ws2BzYM7mb1KKXew9FukYaVmtwAdtFAmQbTUzEeqc2hiie3HGsYwKwNheNAKEZ2D2yAE8djnxL57hDx69EU2N83?cluster=devnet"
+    },
+    {
+      "step": "add_bot (battle full)",
+      "layer": "Solana",
+      "link": "https://explorer.solana.com/tx/2KDTNhUaNEiT2hXkyuVnnjvLHmCaNZ3JKYAZsj9Tz2qP65nKPknV2n1aoDAdk7Nx4VMMNDFCX8U7vUHYytr8iTvX?cluster=devnet"
+    },
+    {
+      "step": "delegate_battle",
+      "layer": "Solana",
+      "link": "https://explorer.solana.com/tx/4xqrQvBv2e2TimVDGYJTQVmLrDwQguKFYRFi7372V7p38w6JMXU76vEKH4B6TEQkiopBD5fzqXjKHGeYPParrLj8?cluster=devnet"
+    },
+    {
+      "step": "request_round 1",
+      "layer": "ER",
+      "link": "https://explorer.solana.com/tx/2JJtMnUsLKQ7ikeq4YhwYkTdY5q3LiYY2tMCpBVpMPd2hydfWYQCWaCJApyNDHyneL7JTHjRm9aH9hsHiiYPBKGE?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app"
+    },
+    {
+      "step": "request_round 2",
+      "layer": "ER",
+      "link": "https://explorer.solana.com/tx/5RFY3Sq54vZKcvQ7sqET8i5tR6T9bT5P2LoMtwWADio8pJtRzFMji3pHeqz8nMFUqaty3VUqYNaxr9pdzbLVyxDw?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app"
+    },
+    {
+      "step": "request_round 3",
+      "layer": "ER",
+      "link": "https://explorer.solana.com/tx/4gdFEVcfk5y2VrJbgw5uvMdt6r1kSAVNZCXvV5dCqcvDWjVg9ktjN6jeMMn6mjak1vDHVMf46UATCTtDnmmppmxK?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app"
+    },
+    {
+      "step": "open_market",
+      "layer": "ER",
+      "link": "https://explorer.solana.com/tx/2KyQGafg2PZRBm2h7dFCnUFihEGsmUpo5TwGzfrBjjketFwA3TKcgrfK2Qsip4p1pFNTefm4dMzYKvrdHs7ns3XQ?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app"
+    },
+    {
+      "step": "ring_bell",
+      "layer": "ER",
+      "link": "https://explorer.solana.com/tx/Xsza3m85DqTKSgh8qvqcfe9CdBrkpTGQC1j5QLkhcyvpPz4yzbGefNXX5ag9iQ1tGY2wLw3m39qeHfekdtfuaRG?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app"
+    },
+    {
+      "step": "settle (commit + undelegate)",
+      "layer": "ER",
+      "link": "https://explorer.solana.com/tx/3FUsY3eSLN36J4HYJRT8bnsxXfakvtwo9F4Y6xtAZ7etw4ZhGLx6ymNh2kdWb8ktqS5xqYAPpbxwvEyc6GMmN91W?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app"
+    },
+    {
+      "step": "payout",
+      "layer": "Solana",
+      "link": "https://explorer.solana.com/tx/cdHpPuZHc6RqvazsYbbYTNFpeG9aANrhceBufAFQcLnndU6fqm1PVXV9hShHnqB54fAtXQHJEGAZ7YDon4H4jen?cluster=devnet"
+    }
+  ]
+}

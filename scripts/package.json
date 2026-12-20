@@ -1,0 +1,15 @@
+{
+  "name": "menko-scripts",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "e2e": "tsx e2e.ts"
+  },
+  "dependencies": {
+    "@anchor-lang/core": "^1.0.2",
+    "@magicblock-labs/ephemeral-rollups-sdk": "^0.18.2",
+    "@solana/web3.js": "^1.99.0",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3"
+  }
+}

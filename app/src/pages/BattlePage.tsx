@@ -1,0 +1,302 @@
+import { useEffect, useMemo, useState } from "react";
+import { ASSETS, fmtUsd } from "../lib/assets";
+import {
+  NO_PULL,
+  STATUS,
+  explorerAccount,
+  explorerTx,
+  fetchPack,
+  joinBattle,
+  me,
+  react,
+  type BattleView,
+  type PackView,
+} from "../lib/chain";
+import { useBattle, useNow, useQuotes, type Burner } from "../lib/hooks";
+import { Table, isEmpty, leaders, seatName, seatValues } from "../components/Table";
+
+const EMOJI = ["🔥", "😱", "😂", "👏", "💎", "🪦"];
+
+function phase(b: BattleView, nowSec: number): { title: string; sub: string; clock?: number } {
+  const S = STATUS;
+  const pot = (b.entryLamports * b.seatCount) / 1e9;
+  if (b.status === S.OPEN) {
+    const left = b.seatCount - b.joined;
+    return { title: "Waiting for players", sub: `${left} seat${left === 1 ? "" : "s"} left · pot ${pot} SOL` };
+  }
+  if (b.status === S.FULL && b.layer === "solana") return { title: "Table full", sub: "Moving the battle into the Ephemeral Rollup…" };
+  if ((b.status === S.FULL || b.status === S.PULLING) && b.round < b.rounds) {
+    if (b.vrfPending) return { title: `Round ${b.round + 1} of ${b.rounds}`, sub: "Tearing the packs open: MagicBlock VRF is drawing every seat's card" };
+    const wait = Math.max(0, Math.ceil(b.nextAt - nowSec));
+    return { title: `Round ${b.round + 1} of ${b.rounds}`, sub: wait ? `Next pull in ${wait}s` : "Pulling…" };
+  }
+  if (b.status === S.PULLED) return { title: "All cards out", sub: "The market minute is about to open" };
+  if (b.status === S.MARKET) {
+    const left = Math.max(0, b.bellAt - nowSec);
+    return {
+      title: "Market minute",
+      sub: b.mode === 1 ? "Crazy mode: the lowest hand wins. Root for the dip." : "Prices are live. Your cards move with the market.",
+      clock: left,
+    };
+  }
+  if (b.status === S.DONE) return { title: "Bell!", sub: "Committing the result back to Solana…" };
+  if (b.status === S.PAID) return { title: "Paid out", sub: `The ${pot} SOL pot went to the winner on Solana` };
+  if (b.status === S.VOID) return { title: "Voided", sub: "The battle stalled; every entry is being refunded" };
+  return { title: "Cancelled", sub: "Every entry was refunded" };
+}
+
+/** Re-derives every pull from the VRF output, exactly as the program does. */
+function verifyRound(b: BattleView, r: number): { seat: number; word: number; roll: number; pick: number; ok: boolean }[] {
+  const hex = b.randomness[r];
+  const bytes = hex.match(/../g)!.map((h) => parseInt(h, 16));
+  return Array.from({ length: b.seatCount }, (_, s) => {
+    const o = s * 4;
+    const word = (bytes[o] | (bytes[o + 1] << 8) | (bytes[o + 2] << 16) | (bytes[o + 3] << 24)) >>> 0;
+    const roll = word % b.totalWeight;
+    let acc = roll;
+    let pick = b.items.length - 1;
+    for (let i = 0; i < b.items.length; i++) {
+      if (acc < b.items[i].weight) {
+        pick = i;
+        break;
+      }
+      acc -= b.items[i].weight;
+    }
+    return { seat: s, word, roll, pick, ok: pick === b.pulls[s][r] };
+  });
+}
+
+export function BattlePage({ address, burner }: { address: string; burner: Burner }) {
+  const funded = (burner.sol ?? 0) >= 0.003;
+  const { battle: b, missing, log, note, refresh } = useBattle(address, funded);
+  const now = useNow(200) / 1000;
+  const assets = useMemo(() => (b ? b.items.map((i) => i.asset) : []), [b?.items.length, b?.address]); // eslint-disable-line react-hooks/exhaustive-deps
+  const live = !!b && b.status !== STATUS.PAID && b.status !== STATUS.DONE;
+  const quotes = useQuotes(live ? assets : [], 900);
+  const [pack, setPack] = useState<PackView | null>(null);
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const [floating, setFloating] = useState<{ id: number; e: string; x: number }[]>([]);
+  const [lastSeq, setLastSeq] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (b && !pack) fetchPack(b.pack).then(setPack).catch(() => {});
+  }, [b, pack]);
+
+  // Float new reactions (from anyone) up the table.
+  useEffect(() => {
+    if (!b) return;
+    if (lastSeq === null) {
+      setLastSeq(b.reactionSeq);
+      return;
+    }
+    if (b.reactionSeq > lastSeq) {
+      const fresh: { id: number; e: string; x: number }[] = [];
+      for (let s = lastSeq; s < b.reactionSeq && fresh.length < 8; s++) {
+        const r = b.reactions[s % 8];
+        fresh.push({ id: s, e: EMOJI[r.emoji] ?? "✨", x: 10 + Math.random() * 80 });
+      }
+      setFloating((f) => [...f, ...fresh].slice(-12));
+      setLastSeq(b.reactionSeq);
+      setTimeout(() => setFloating((f) => f.filter((x) => !fresh.some((y) => y.id === x.id))), 2600);
+    }
+  }, [b, lastSeq]);
+
+  if (missing) return <main className="page narrow"><h1 className="h1">No battle here</h1><p>That address is not a Menko battle. <a href="#/play">Find one to play →</a></p></main>;
+  if (!b) return <main className="page narrow"><p className="muted">Loading the table…</p></main>;
+
+  const ph = phase(b, now);
+  const mine = b.seats.slice(0, b.seatCount).includes(me.publicKey.toBase58());
+  const pot = (b.entryLamports * b.seatCount) / 1e9;
+  const values = seatValues(b, quotes);
+  const lead = leaders(b, values);
+  const winners = Array.from({ length: b.seatCount }, (_, i) => i).filter((i) => lead & (1 << i));
+
+  const join = async (seat: number) => {
+    setErr("");
+    setBusy("Taking your seat…");
+    try {
+      if ((burner.sol ?? 0) < b.entryLamports / 1e9 + 0.003 && !(await burner.fund())) {
+        throw new Error("Couldn't get devnet SOL for your burner. Try again in a minute.");
+      }
+      const sent = await joinBattle(b, seat);
+      note(`You took seat ${seat + 1} (entry ${b.entryLamports / 1e9} SOL into the vault)`, sent);
+      burner.refresh();
+      await refresh();
+    } catch (e) {
+      setErr((e as Error).message.slice(0, 160));
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const sendReaction = async (i: number) => {
+    if (b.layer !== "er" || !funded) return;
+    setFloating((f) => [...f, { id: -Date.now(), e: EMOJI[i], x: 10 + Math.random() * 80 }]);
+    react(b, i).catch(() => {});
+  };
+
+  const share = () => {
+    navigator.clipboard?.writeText(window.location.href).catch(() => {});
+    setBusy("Link copied");
+    setTimeout(() => setBusy(""), 1200);
+  };
+
+  const final = b.status === STATUS.DONE || b.status === STATUS.PAID;
+  const drawn = b.round;
+
+  return (
+    <main className="page battle">
+      <div className="battle-head">
+        <div>
+          <div className="eyebrow">
+            {pack?.name ?? "Pack"} · {b.rounds} rounds · {b.mode === 1 ? "Crazy mode (lowest wins)" : "Highest wins"}
+            {b.teams === 1 ? " · 2v2" : ""}
+          </div>
+          <h1 className="h1 phase-title">
+            {ph.title}
+            {ph.clock !== undefined && <span className="clock">{ph.clock.toFixed(1)}s</span>}
+          </h1>
+          <p className="phase-sub">{ph.sub}</p>
+        </div>
+        <div className="pot">
+          <span>Pot</span>
+          <b>{pot} SOL</b>
+          <small>{b.layer === "er" ? "Playing in the Ephemeral Rollup" : "On Solana"}</small>
+        </div>
+      </div>
+
+      {ph.clock !== undefined && (
+        <div className="bell-bar" aria-hidden>
+          <i style={{ width: `${Math.max(0, Math.min(1, ph.clock / 10)) * 100}%` }} />
+        </div>
+      )}
+
+      {final && winners.length > 0 && (
+        <div className="result">
+          <b>{winners.map((w) => seatName(b, w)).join(" & ")}</b> {winners.length > 1 ? "split" : "take"} the {pot} SOL pot
+          {" · "}
+          {winners.map((w) => fmtUsd(values[w])).join(" / ")} at the bell
+        </div>
+      )}
+
+      <div className="table-wrap">
+        <Table b={b} quotes={quotes} onJoin={b.status === STATUS.OPEN && !mine ? join : undefined} />
+        <div className="floaters" aria-hidden>
+          {floating.map((f) => (
+            <span key={f.id} style={{ left: `${f.x}%` }}>
+              {f.e}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      <div className="battle-actions">
+        {b.status === STATUS.OPEN && (
+          <>
+            <button className="btn ghost" onClick={share}>
+              Copy invite link
+            </button>
+            {b.seats.slice(0, b.seatCount).some((_, i) => isEmpty(b, i)) && <span className="muted">Share it: anyone can take a seat.</span>}
+          </>
+        )}
+        {b.layer === "er" && (
+          <div className="reactions" role="group" aria-label="React">
+            {EMOJI.map((e, i) => (
+              <button key={e} onClick={() => sendReaction(i)} disabled={!funded} title="Reactions are free: they live in the rollup">
+                {e}
+              </button>
+            ))}
+          </div>
+        )}
+        {final && (
+          <a className="btn" href="#/play">
+            Play again
+          </a>
+        )}
+        {busy && <span className="muted">{busy}</span>}
+        {err && <span className="err">{err}</span>}
+        {!funded && b.status !== STATUS.PAID && (
+          <button className="btn ghost" onClick={() => burner.fund()} disabled={burner.funding}>
+            {burner.funding ? "Getting devnet SOL…" : "Get devnet SOL to play and react"}
+          </button>
+        )}
+      </div>
+
+      <div className="below">
+        <section className="panel">
+          <h2 className="h3">What just happened</h2>
+          {log.length === 0 && <p className="muted small">Moves you see from this browser appear here, each with its transaction.</p>}
+          <ol className="log">
+            {log.map((l) => (
+              <li key={l.at + l.text}>
+                <span>{l.text}</span>
+                {l.sent && (
+                  <a href={explorerTx(l.sent.sig, l.sent.layer)} target="_blank" rel="noreferrer">
+                    {l.sent.layer === "er" ? "rollup tx" : "solana tx"} ↗
+                  </a>
+                )}
+              </li>
+            ))}
+          </ol>
+          <p className="small">
+            Battle account:{" "}
+            <a href={explorerAccount(b.address, b.layer)} target="_blank" rel="noreferrer">
+              {b.address.slice(0, 6)}…{b.address.slice(-6)} ↗
+            </a>
+          </p>
+        </section>
+
+        <section className="panel">
+          <h2 className="h3">Check the draw yourself</h2>
+          {drawn === 0 ? (
+            <p className="muted small">Each round's VRF output shows up here, and this page re-derives every card from it.</p>
+          ) : (
+            <div className="verify">
+              {Array.from({ length: drawn }, (_, r) => {
+                const rows = verifyRound(b, r);
+                return (
+                  <div key={r} className="vround">
+                    <div className="vhead">
+                      Round {r + 1} <code title={b.randomness[r]}>{b.randomness[r].slice(0, 16)}…</code>
+                      <span className={rows.every((x) => x.ok) ? "ok" : "bad"}>{rows.every((x) => x.ok) ? "✓ matches" : "✗ mismatch"}</span>
+                    </div>
+                    {rows.map((x) => (
+                      <div key={x.seat} className="vrow small">
+                        {seatName(b, x.seat)}: bytes {x.seat * 4}–{x.seat * 4 + 3} → {x.word} mod {b.totalWeight} = {x.roll} →{" "}
+                        {b.pulls[x.seat][r] === NO_PULL ? "—" : ASSETS[b.items[x.pick].asset].symbol}
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
+              <p className="muted small">
+                Odds are copied from the pack when the battle is created and can't change mid-game. Bots draw from the same VRF output as
+                everyone else.
+              </p>
+            </div>
+          )}
+        </section>
+
+        {pack && (
+          <section className="panel">
+            <h2 className="h3">The pack: {pack.name}</h2>
+            <table className="odds">
+              <tbody>
+                {pack.items.map((it, i) => (
+                  <tr key={i}>
+                    <td>
+                      <b>{ASSETS[it.asset].symbol}</b>
+                    </td>
+                    <td className="muted">{["Common", "Rare", "Epic", "Legendary"][it.rarity]}</td>
+                    <td className="num">{((it.weight / pack.totalWeight) * 100).toFixed(0)}%</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
+      </div>
+    </main>
+  );
+}

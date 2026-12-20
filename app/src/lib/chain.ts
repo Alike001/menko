@@ -1,0 +1,472 @@
+import { AnchorProvider, BN, Program } from "@anchor-lang/core";
+import {
+  Connection,
+  Keypair,
+  LAMPORTS_PER_SOL,
+  PublicKey,
+  Transaction,
+  VersionedTransaction,
+  type AccountMeta,
+} from "@solana/web3.js";
+import bs58 from "bs58";
+import idl from "../idl/menko.json";
+import { ASSETS } from "./assets";
+
+export const PROGRAM_ID = new PublicKey(idl.address);
+export const DELEGATION_PROGRAM = new PublicKey("DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh");
+const EPHEMERAL_VRF_QUEUE = new PublicKey("5hBR571xnXppuCPveTrctfTU7tJLSN94nq7kv7FRK5Tc");
+
+export const BASE_RPC = import.meta.env.VITE_BASE_RPC ?? "https://api.devnet.solana.com";
+export const ER_RPC = import.meta.env.VITE_ER_RPC ?? "https://devnet-as.magicblock.app";
+export const ER_VALIDATOR = new PublicKey(import.meta.env.VITE_ER_VALIDATOR ?? "MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57");
+
+export const base = new Connection(BASE_RPC, "confirmed");
+export const er = new Connection(ER_RPC, { commitment: "confirmed", wsEndpoint: ER_RPC.replace("https", "wss") });
+
+export const explorerTx = (sig: string, layer: "solana" | "er") =>
+  layer === "solana"
+    ? `https://explorer.solana.com/tx/${sig}?cluster=devnet`
+    : `https://explorer.solana.com/tx/${sig}?cluster=custom&customUrl=${encodeURIComponent(ER_RPC)}`;
+export const explorerAccount = (a: string, layer: "solana" | "er" = "solana") =>
+  layer === "solana"
+    ? `https://explorer.solana.com/address/${a}?cluster=devnet`
+    : `https://explorer.solana.com/address/${a}?cluster=custom&customUrl=${encodeURIComponent(ER_RPC)}`;
+
+// ───────────────────────── burner wallet ─────────────────────────
+// A throwaway devnet key kept in this browser. No extension, no popups.
+const BURNER_KEY = "menko.burner.v1";
+function loadBurner(): Keypair {
+  const saved = localStorage.getItem(BURNER_KEY);
+  if (saved) {
+    try {
+      return Keypair.fromSecretKey(bs58.decode(saved));
+    } catch {
+      /* fall through */
+    }
+  }
+  const kp = Keypair.generate();
+  localStorage.setItem(BURNER_KEY, bs58.encode(kp.secretKey));
+  return kp;
+}
+export const me = loadBurner();
+
+const wallet = {
+  publicKey: me.publicKey,
+  payer: me,
+  async signTransaction<T extends Transaction | VersionedTransaction>(tx: T): Promise<T> {
+    if (tx instanceof VersionedTransaction) tx.sign([me]);
+    else tx.partialSign(me);
+    return tx;
+  },
+  async signAllTransactions<T extends Transaction | VersionedTransaction>(txs: T[]): Promise<T[]> {
+    for (const t of txs) await wallet.signTransaction(t);
+    return txs;
+  },
+};
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyProgram = Program<any>;
+const baseProgram: AnyProgram = new Program(idl as never, new AnchorProvider(base, wallet, { commitment: "confirmed" }));
+const erProgram: AnyProgram = new Program(
+  idl as never,
+  new AnchorProvider(er, wallet, { commitment: "confirmed", skipPreflight: true }),
+);
+
+export async function balance(): Promise<number> {
+  return (await base.getBalance(me.publicKey, "confirmed")) / LAMPORTS_PER_SOL;
+}
+
+/** Top up the burner: Menko's faucet endpoint first, then the public devnet airdrop. */
+export async function fundBurner(): Promise<"ok" | "faucet-down"> {
+  try {
+    const r = await fetch("/api/fund", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ address: me.publicKey.toBase58() }),
+    });
+    if (r.ok) {
+      const { signature } = await r.json();
+      if (signature) await base.confirmTransaction(signature, "confirmed");
+      return "ok";
+    }
+  } catch {
+    /* try the public faucet */
+  }
+  try {
+    const sig = await base.requestAirdrop(me.publicKey, LAMPORTS_PER_SOL / 2);
+    await base.confirmTransaction(sig, "confirmed");
+    return "ok";
+  } catch {
+    return "faucet-down";
+  }
+}
+
+// ───────────────────────── accounts ─────────────────────────
+export const STATUS = {
+  OPEN: 0,
+  FULL: 1,
+  PULLING: 2,
+  PULLED: 3,
+  MARKET: 4,
+  DONE: 5,
+  PAID: 6,
+  CANCELLED: 7,
+  VOID: 8,
+} as const;
+export const NO_PULL = 255;
+
+export type Item = { asset: number; rarity: number; weight: number; qtyNano: number };
+export type PackView = { address: string; name: string; priceLamports: number; items: Item[]; totalWeight: number };
+export type BattleView = {
+  address: string;
+  layer: "solana" | "er";
+  seed: string;
+  creator: string;
+  pack: string;
+  entryLamports: number;
+  mode: number;
+  teams: number;
+  seatCount: number;
+  rounds: number;
+  joined: number;
+  status: number;
+  seats: string[];
+  isBot: boolean[];
+  items: Item[];
+  totalWeight: number;
+  pulls: number[][];
+  round: number;
+  vrfPending: number;
+  vrfRequestedAt: number;
+  randomness: string[];
+  nextAt: number;
+  bellAt: number;
+  openPrices: number[];
+  bellPrices: number[];
+  values: number[];
+  winnerMask: number;
+  reactions: { who: string; emoji: number }[];
+  reactionSeq: number;
+  createdAt: number;
+  lastProgressAt: number;
+};
+
+const num = (x: BN | number) => (typeof x === "number" ? x : Number(x.toString()));
+const name24 = (bytes: number[]) => new TextDecoder().decode(Uint8Array.from(bytes)).replace(/\0+$/, "");
+const toHex = (a: number[]) => a.map((b) => b.toString(16).padStart(2, "0")).join("");
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function toBattle(address: string, layer: "solana" | "er", b: any): BattleView {
+  const itemCount = b.itemCount as number;
+  return {
+    address,
+    layer,
+    seed: b.seed.toString(),
+    creator: b.creator.toBase58(),
+    pack: b.pack.toBase58(),
+    entryLamports: num(b.entryLamports),
+    mode: b.mode,
+    teams: b.teams,
+    seatCount: b.seatCount,
+    rounds: b.rounds,
+    joined: b.joined,
+    status: b.status,
+    seats: b.seats.map((s: PublicKey) => s.toBase58()),
+    isBot: b.isBot,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    items: b.items.slice(0, itemCount).map((i: any) => ({
+      asset: i.asset,
+      rarity: i.rarity,
+      weight: i.weight,
+      qtyNano: num(i.qtyNano),
+    })),
+    totalWeight: b.totalWeight,
+    pulls: b.pulls,
+    round: b.round,
+    vrfPending: b.vrfPending,
+    vrfRequestedAt: num(b.vrfRequestedAt),
+    randomness: b.randomness.map(toHex),
+    nextAt: num(b.nextAt),
+    bellAt: num(b.bellAt),
+    openPrices: b.openPrices.map(num),
+    bellPrices: b.bellPrices.map(num),
+    values: b.values.map(num),
+    winnerMask: b.winnerMask,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    reactions: b.reactions.map((r: any) => ({ who: r.who.toBase58(), emoji: r.emoji })),
+    reactionSeq: b.reactionSeq,
+    createdAt: num(b.createdAt),
+    lastProgressAt: num(b.lastProgressAt),
+  };
+}
+
+export const decodeBattle = (address: string, layer: "solana" | "er", data: Buffer) =>
+  toBattle(address, layer, baseProgram.coder.accounts.decode("battle", data));
+
+/** Reads the battle from wherever it lives right now: Solana, or the Ephemeral Rollup while delegated. */
+export async function fetchBattle(address: string): Promise<BattleView | null> {
+  const pk = new PublicKey(address);
+  const info = await base.getAccountInfo(pk, "confirmed");
+  if (!info) return null;
+  if (info.owner.equals(PROGRAM_ID)) return decodeBattle(address, "solana", info.data);
+  if (info.owner.equals(DELEGATION_PROGRAM)) {
+    const eri = await er.getAccountInfo(pk, "confirmed");
+    if (eri && eri.owner.equals(PROGRAM_ID)) return decodeBattle(address, "er", eri.data);
+    // Just delegated: the ER clones it on first touch. Show the last Solana copy meanwhile.
+    return decodeBattle(address, "er", info.data);
+  }
+  return null;
+}
+
+export async function fetchPack(address: string): Promise<PackView> {
+  const p = await (baseProgram.account as any).pack.fetch(new PublicKey(address));
+  return {
+    address,
+    name: name24(p.name as number[]),
+    priceLamports: num(p.priceLamports as BN),
+    totalWeight: p.totalWeight as number,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    items: (p.items as any[]).slice(0, p.itemCount as number).map((i) => ({
+      asset: i.asset,
+      rarity: i.rarity,
+      weight: i.weight,
+      qtyNano: num(i.qtyNano),
+    })),
+  };
+}
+
+const BATTLE_DISC = bs58.encode(Uint8Array.from(idl.accounts.find((a) => a.name === "Battle")!.discriminator));
+const STATUS_OFFSET = 95;
+
+/** Battles waiting for players (on Solana) and battles being played (on the ER). */
+export async function listBattles(): Promise<{ open: BattleView[]; live: BattleView[]; done: BattleView[] }> {
+  const filters = (status?: number) => [
+    { memcmp: { offset: 0, bytes: BATTLE_DISC } },
+    ...(status === undefined ? [] : [{ memcmp: { offset: STATUS_OFFSET, bytes: bs58.encode([status]) } }]),
+  ];
+  const [open, paid, live] = await Promise.all([
+    base.getProgramAccounts(PROGRAM_ID, { filters: filters(STATUS.OPEN) }).catch(() => []),
+    base.getProgramAccounts(PROGRAM_ID, { filters: filters(STATUS.PAID) }).catch(() => []),
+    er.getProgramAccounts(PROGRAM_ID, { filters: filters() }).catch(() => []),
+  ]);
+  const dec = (layer: "solana" | "er") => (a: { pubkey: PublicKey; account: { data: Buffer } }) => {
+    try {
+      return decodeBattle(a.pubkey.toBase58(), layer, a.account.data);
+    } catch {
+      return null;
+    }
+  };
+  const byNew = (x: BattleView, y: BattleView) => y.createdAt - x.createdAt;
+  const now = Date.now() / 1000;
+  return {
+    open: open.map(dec("solana")).filter((b): b is BattleView => !!b).sort(byNew),
+    live: live
+      .map(dec("er"))
+      .filter((b): b is BattleView => !!b && b.status >= STATUS.FULL && b.status <= STATUS.DONE && now - b.lastProgressAt < 600)
+      .sort(byNew),
+    done: paid.map(dec("solana")).filter((b): b is BattleView => !!b).sort(byNew).slice(0, 12),
+  };
+}
+
+// ───────────────────────── oracle prices (read on the ER) ─────────────────────────
+export type Quote = { raw: number; publishTime: number };
+
+function decodePrice(data: Buffer): Quote | null {
+  if (data.length < 8 + 32 + 2 + 32 + 8) return null;
+  let o = 8 + 32;
+  o += data[o] === 0 ? 2 : 1; // VerificationLevel: Partial{u8} | Full
+  o += 32; // feed id
+  const raw = Number(data.readBigInt64LE(o));
+  const publishTime = Number(data.readBigInt64LE(o + 8 + 8 + 4));
+  return { raw, publishTime };
+}
+
+export async function fetchQuotes(assets: number[]): Promise<Record<number, Quote>> {
+  const uniq = [...new Set(assets)];
+  const infos = await er.getMultipleAccountsInfo(uniq.map((a) => new PublicKey(ASSETS[a].feed)), "confirmed");
+  const out: Record<number, Quote> = {};
+  infos.forEach((info, i) => {
+    const q = info ? decodePrice(info.data as Buffer) : null;
+    if (q && q.raw > 0) out[uniq[i]] = q;
+  });
+  return out;
+}
+
+// ───────────────────────── actions ─────────────────────────
+const pda = (seeds: (Buffer | Uint8Array)[]) => PublicKey.findProgramAddressSync(seeds, PROGRAM_ID)[0];
+export const vaultOf = (battle: PublicKey) => pda([Buffer.from("vault"), battle.toBuffer()]);
+
+export type Sent = { sig: string; layer: "solana" | "er" };
+
+async function sendEr(tx: Transaction): Promise<string> {
+  tx.feePayer = me.publicKey;
+  tx.recentBlockhash = (await er.getLatestBlockhash()).blockhash;
+  tx.sign(me);
+  const sig = await er.sendRawTransaction(tx.serialize(), { skipPreflight: true });
+  const res = await er.confirmTransaction(sig, "confirmed");
+  if (res.value.err) throw new Error(`ER transaction failed: ${JSON.stringify(res.value.err)}`);
+  return sig;
+}
+
+export async function createBattle(opts: {
+  pack: string;
+  seats: number;
+  rounds: number;
+  crazy: boolean;
+  teams: boolean;
+  bots: number;
+}): Promise<{ battle: string; sent: Sent[] }> {
+  const seed = new BN(Date.now());
+  const battle = pda([Buffer.from("battle"), me.publicKey.toBuffer(), seed.toArrayLike(Buffer, "le", 8)]);
+  const vault = vaultOf(battle);
+  const ixs = [
+    await baseProgram.methods
+      .createBattle(seed, opts.seats, opts.rounds, opts.crazy ? 1 : 0, opts.teams ? 1 : 0)
+      .accountsPartial({ creator: me.publicKey, pack: new PublicKey(opts.pack), battle, vault })
+      .instruction(),
+  ];
+  // Bots take the last seats, so humans can join seats 1, 2, …
+  for (let i = 0; i < opts.bots; i++) {
+    ixs.push(
+      await baseProgram.methods
+        .addBot(opts.seats - 1 - i)
+        .accountsPartial({ player: me.publicKey, battle, vault })
+        .instruction(),
+    );
+  }
+  const tx = new Transaction().add(...ixs);
+  const sig = await baseProgram.provider.sendAndConfirm!(tx);
+  return { battle: battle.toBase58(), sent: [{ sig, layer: "solana" }] };
+}
+
+export async function joinBattle(b: BattleView, seat: number): Promise<Sent> {
+  const battle = new PublicKey(b.address);
+  const sig = await baseProgram.methods
+    .joinBattle(seat)
+    .accountsPartial({ player: me.publicKey, battle, vault: vaultOf(battle) })
+    .rpc();
+  return { sig, layer: "solana" };
+}
+
+export async function cancelOrRefund(b: BattleView): Promise<Sent> {
+  const battle = new PublicKey(b.address);
+  const sig = await baseProgram.methods
+    .cancelBattle()
+    .accountsPartial({ caller: me.publicKey, battle, vault: vaultOf(battle), creator: new PublicKey(b.creator) })
+    .remainingAccounts(seatMetas(b))
+    .rpc();
+  return { sig, layer: "solana" };
+}
+
+const seatMetas = (b: BattleView): AccountMeta[] =>
+  b.seats.slice(0, b.seatCount).map((s) => ({ pubkey: new PublicKey(s), isSigner: false, isWritable: true }));
+
+const feedMetas = (b: BattleView): AccountMeta[] =>
+  [...new Set(b.items.map((i) => ASSETS[i.asset].feed))].map((f) => ({
+    pubkey: new PublicKey(f),
+    isSigner: false,
+    isWritable: false,
+  }));
+
+export type Step =
+  | "delegate"
+  | "request_round"
+  | "open_market"
+  | "ring_bell"
+  | "settle"
+  | "payout"
+  | "refund"
+  | "abandon";
+
+/** What the battle needs next, if anything is due now. Any visitor's browser may run it. */
+export function nextStep(b: BattleView, nowSec: number): Step | null {
+  const S = STATUS;
+  if (b.layer === "solana") {
+    if (b.status === S.FULL) return "delegate";
+    if (b.status === S.DONE) return "payout";
+    if (b.status === S.VOID) return "refund";
+    return null;
+  }
+  if (b.status === S.DONE || b.status === S.VOID) return "settle";
+  const stalled = nowSec >= b.lastProgressAt + 180;
+  if ((b.status === S.FULL || b.status === S.PULLING) && b.round < b.rounds) {
+    if (nowSec < b.nextAt) return null;
+    if (b.vrfPending !== 0 && nowSec < b.vrfRequestedAt + 8) return stalled ? "abandon" : null;
+    return "request_round";
+  }
+  if (b.status === S.PULLED && nowSec >= b.nextAt) return "open_market";
+  if (b.status === S.MARKET && nowSec >= b.bellAt) return "ring_bell";
+  return stalled ? "abandon" : null;
+}
+
+export async function runStep(step: Step, b: BattleView): Promise<Sent> {
+  const battle = new PublicKey(b.address);
+  switch (step) {
+    case "delegate": {
+      const sig = await baseProgram.methods
+        .delegateBattle(new PublicKey(b.creator), new BN(b.seed))
+        .accountsPartial({ payer: me.publicKey, battle })
+        .remainingAccounts([{ pubkey: ER_VALIDATOR, isSigner: false, isWritable: false }])
+        .rpc();
+      return { sig, layer: "solana" };
+    }
+    case "request_round": {
+      const tx = await erProgram.methods
+        .requestRound(Math.floor(Math.random() * 256))
+        .accountsPartial({ payer: me.publicKey, battle, oracleQueue: EPHEMERAL_VRF_QUEUE })
+        .transaction();
+      return { sig: await sendEr(tx), layer: "er" };
+    }
+    case "open_market":
+    case "ring_bell": {
+      const m = step === "open_market" ? erProgram.methods.openMarket() : erProgram.methods.ringBell();
+      const tx = await m.accountsPartial({ caller: me.publicKey, battle }).remainingAccounts(feedMetas(b)).transaction();
+      return { sig: await sendEr(tx), layer: "er" };
+    }
+    case "abandon": {
+      const tx = await erProgram.methods.abandon().accountsPartial({ caller: me.publicKey, battle }).transaction();
+      return { sig: await sendEr(tx), layer: "er" };
+    }
+    case "settle": {
+      const tx = await erProgram.methods.settle().accountsPartial({ payer: me.publicKey, battle }).transaction();
+      return { sig: await sendEr(tx), layer: "er" };
+    }
+    case "payout": {
+      const sig = await baseProgram.methods
+        .payout()
+        .accountsPartial({ caller: me.publicKey, battle, vault: vaultOf(battle), creator: new PublicKey(b.creator) })
+        .remainingAccounts(seatMetas(b))
+        .rpc();
+      return { sig, layer: "solana" };
+    }
+    case "refund":
+      return cancelOrRefund(b);
+  }
+}
+
+export async function react(b: BattleView, emoji: number): Promise<Sent> {
+  const tx = await erProgram.methods
+    .react(emoji)
+    .accountsPartial({ who: me.publicKey, battle: new PublicKey(b.address) })
+    .transaction();
+  return { sig: await sendEr(tx), layer: "er" };
+}
+
+/** Live updates from the ER over websocket (sub-second), with the decoder applied. */
+export function watchEr(address: string, cb: (b: BattleView) => void): () => void {
+  const id = er.onAccountChange(
+    new PublicKey(address),
+    (info) => {
+      if (!info.owner.equals(PROGRAM_ID)) return;
+      try {
+        cb(decodeBattle(address, "er", info.data as Buffer));
+      } catch {
+        /* ignore */
+      }
+    },
+    { commitment: "confirmed" },
+  );
+  return () => {
+    er.removeAccountChangeListener(id).catch(() => {});
+  };
+}

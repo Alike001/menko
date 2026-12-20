@@ -10,3 +10,5 @@ node_modules
 scripts/node_modules
 .env*
 *.keypair.json
+dist
+app/.vercel

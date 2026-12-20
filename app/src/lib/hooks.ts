@@ -1,0 +1,174 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  balance,
+  fetchBattle,
+  fetchQuotes,
+  fundBurner,
+  me,
+  nextStep,
+  runStep,
+  watchEr,
+  type BattleView,
+  type Quote,
+  type Sent,
+  type Step,
+} from "./chain";
+
+/** Hash router: #/, #/play, #/b/<address>, #/how */
+export function useRoute(): string[] {
+  const read = () => (window.location.hash.replace(/^#\/?/, "") || "").split("/").filter(Boolean);
+  const [parts, setParts] = useState(read);
+  useEffect(() => {
+    const on = () => {
+      setParts(read());
+      window.scrollTo(0, 0);
+    };
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  return parts;
+}
+export const go = (path: string) => {
+  window.location.hash = path;
+};
+
+export function useNow(ms = 250): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), ms);
+    return () => clearInterval(t);
+  }, [ms]);
+  return now;
+}
+
+/** Live oracle quotes for a set of assets, refreshed every second from the ER. */
+export function useQuotes(assets: number[], ms = 1000): Record<number, Quote> {
+  const key = [...new Set(assets)].sort((a, b) => a - b).join(",");
+  const [quotes, setQuotes] = useState<Record<number, Quote>>({});
+  useEffect(() => {
+    if (!key) return;
+    const list = key.split(",").map(Number);
+    let alive = true;
+    const tick = () =>
+      fetchQuotes(list)
+        .then((q) => alive && setQuotes((old) => ({ ...old, ...q })))
+        .catch(() => {});
+    tick();
+    const t = setInterval(tick, ms);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [key, ms]);
+  return quotes;
+}
+
+export type Burner = { address: string; sol: number | null; funding: boolean; fund: () => Promise<boolean>; refresh: () => void };
+
+export function useBurner(): Burner {
+  const [sol, setSol] = useState<number | null>(null);
+  const [funding, setFunding] = useState(false);
+  const refresh = useCallback(() => {
+    balance()
+      .then(setSol)
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    refresh();
+    const t = setInterval(refresh, 8000);
+    return () => clearInterval(t);
+  }, [refresh]);
+  const fund = useCallback(async () => {
+    setFunding(true);
+    try {
+      const r = await fundBurner();
+      refresh();
+      return r === "ok";
+    } finally {
+      setFunding(false);
+    }
+  }, [refresh]);
+  return { address: me.publicKey.toBase58(), sol, funding, fund, refresh };
+}
+
+export type LogLine = { at: number; text: string; sent?: Sent };
+
+/**
+ * Follows one battle wherever it lives (Solana or the ER) and, when `drive` is on,
+ * pushes it forward: any visitor with a funded burner can run the next due step.
+ */
+export function useBattle(address: string, drive: boolean) {
+  const [battle, setBattle] = useState<BattleView | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [log, setLog] = useState<LogLine[]>([]);
+  const busy = useRef(false);
+  const lastTry = useRef<{ step: Step; at: number } | null>(null);
+  const battleRef = useRef<BattleView | null>(null);
+  battleRef.current = battle;
+
+  const note = useCallback((text: string, sent?: Sent) => setLog((l) => [{ at: Date.now(), text, sent }, ...l].slice(0, 40)), []);
+
+  const refresh = useCallback(async () => {
+    try {
+      const b = await fetchBattle(address);
+      if (!b) {
+        setMissing(true);
+        return;
+      }
+      setMissing(false);
+      setBattle((old) => (old && old.layer === "er" && b.layer === "er" && old.round > b.round ? old : b));
+    } catch {
+      /* keep last */
+    }
+  }, [address]);
+
+  // Poll (fallback) + ER websocket (fast path).
+  useEffect(() => {
+    refresh();
+    const t = setInterval(refresh, 1500);
+    const stop = watchEr(address, (b) => setBattle(b));
+    return () => {
+      clearInterval(t);
+      stop();
+    };
+  }, [address, refresh]);
+
+  // Driver.
+  useEffect(() => {
+    if (!drive) return;
+    const t = setInterval(async () => {
+      const b = battleRef.current;
+      if (!b || busy.current) return;
+      const step = nextStep(b, Date.now() / 1000 - 0.6);
+      if (!step) return;
+      // Back off if the same step just failed (another visitor may have run it).
+      if (lastTry.current && lastTry.current.step === step && Date.now() - lastTry.current.at < 900) return;
+      busy.current = true;
+      lastTry.current = { step, at: Date.now() };
+      try {
+        const sent = await runStep(step, b);
+        note(STEP_TEXT[step](b), sent);
+        await refresh();
+      } catch (e) {
+        const msg = (e as Error).message ?? "";
+        if (!/already|WrongStage|TooEarly|DrawInFlight|0x17/.test(msg)) console.warn(step, msg);
+      } finally {
+        busy.current = false;
+      }
+    }, 400);
+    return () => clearInterval(t);
+  }, [drive, note, refresh]);
+
+  return { battle, missing, log, note, refresh };
+}
+
+const STEP_TEXT: Record<Step, (b: BattleView) => string> = {
+  delegate: () => "Battle moved into the Ephemeral Rollup",
+  request_round: (b) => `Asked VRF for round ${b.round + 1}`,
+  open_market: () => "Market minute opened: prices snapshotted",
+  ring_bell: () => "Bell rung: cards valued at live prices",
+  settle: () => "Result committed back to Solana",
+  payout: () => "Pot paid out from the vault",
+  refund: () => "Entries refunded",
+  abandon: () => "Battle voided after stalling",
+};

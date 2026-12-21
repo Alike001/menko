@@ -4,6 +4,7 @@ import { BattlePage } from "./pages/BattlePage";
 import { How } from "./pages/How";
 import { Landing } from "./pages/Landing";
 import { Play } from "./pages/Play";
+import { Practice } from "./pages/Practice";
 
 export default function App() {
   const route = useRoute();
@@ -11,6 +12,7 @@ export default function App() {
   let page;
   if (route[0] === "play") page = <Play burner={burner} />;
   else if (route[0] === "b" && route[1]) page = <BattlePage key={route[1]} address={route[1]} burner={burner} />;
+  else if (route[0] === "practice") page = <Practice burner={burner} />;
   else if (route[0] === "how") page = <How />;
   else page = <Landing burner={burner} />;
   return (

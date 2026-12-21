@@ -1,17 +1,19 @@
-import { ASSETS, RARITY, cardUsd, fmtQty, fmtUsd } from "../lib/assets";
-import type { Item } from "../lib/chain";
+import { ASSETS, RARITY, cardUsd, fmtQty, fmtUsd, slamFactor } from "../lib/assets";
+import type { Item, SlamView } from "../lib/chain";
 
 type Props = {
   item?: Item;
-  /** Live price (raw, scaled by 10^expo). */
+  /** Live (or bell) price, raw, scaled by 10^expo. */
   price?: number;
-  /** Price when the market minute opened, to show the move. */
-  openPrice?: number;
+  /** Set when this card is the one its player slammed. */
+  slam?: SlamView;
+  /** Shown as ▲ ▼ buttons when the viewer can slam this card now. */
+  onSlam?: (dir: 1 | 2) => void;
   state?: "hidden" | "tearing" | "shown";
   size?: "md" | "sm";
 };
 
-export function Card({ item, price, openPrice, state = "shown", size = "md" }: Props) {
+export function Card({ item, price, slam, onSlam, state = "shown", size = "md" }: Props) {
   if (!item || state !== "shown") {
     return (
       <div className={`card card-back ${size} ${state === "tearing" ? "tearing" : ""}`} aria-label="Unopened card">
@@ -20,24 +22,36 @@ export function Card({ item, price, openPrice, state = "shown", size = "md" }: P
     );
   }
   const a = ASSETS[item.asset];
-  const value = price ? cardUsd(item.asset, item.qtyNano, price) : null;
-  const move = price && openPrice ? (price - openPrice) / openPrice : null;
+  const factor = slam && price ? slamFactor(slam.dir, slam.price, price) : 1;
+  const value = price ? cardUsd(item.asset, item.qtyNano, price) * factor : null;
   return (
-    <div className={`card r${item.rarity} ${size} reveal`} style={{ ["--coin" as string]: a.ink }}>
-      <div className="card-top">
-        <span className="card-rarity">{RARITY[item.rarity]}</span>
-      </div>
-      <div className="card-sym">{a.symbol}</div>
-      <div className="card-qty">{fmtQty(item.qtyNano)}</div>
-      <div className="card-val">
-        {value === null ? "—" : fmtUsd(value)}
-        {move !== null && Math.abs(move) >= 0.00005 && (
-          <span className={`card-move ${move > 0 ? "up" : "down"}`}>
-            {move > 0 ? "▲" : "▼"}
-            {Math.abs(move * 100).toFixed(2)}%
-          </span>
+    <div className="card-slot">
+      <div
+        className={`card r${item.rarity} ${size} reveal ${slam ? "slammed" : ""}`}
+        style={{ ["--coin" as string]: a.ink }}
+      >
+        <div className="card-top">
+          <span className="card-rarity">{RARITY[item.rarity]}</span>
+        </div>
+        <div className="card-sym">{a.symbol}</div>
+        <div className="card-qty">{fmtQty(item.qtyNano)}</div>
+        <div className="card-val">{value === null ? "—" : fmtUsd(value)}</div>
+        {slam && (
+          <div className={`slam-tag ${factor >= 1 ? "good" : "bad"}`}>
+            {slam.dir === 1 ? "▲" : "▼"} ×{factor.toFixed(2)}
+          </div>
         )}
       </div>
+      {onSlam && (
+        <div className="slam-btns">
+          <button onClick={() => onSlam(1)} aria-label={`Slam ${a.symbol}, call it up`}>
+            ▲ Up
+          </button>
+          <button onClick={() => onSlam(2)} aria-label={`Slam ${a.symbol}, call it down`}>
+            ▼ Down
+          </button>
+        </div>
+      )}
     </div>
   );
 }

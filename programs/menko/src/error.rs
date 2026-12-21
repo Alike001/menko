@@ -36,6 +36,10 @@ pub enum MenkoError {
     MathOverflow,
     #[msg("Seat owner accounts are missing or out of order")]
     BadSeatAccounts,
+    #[msg("Only the seat's player can slam, once, on a card they hold")]
+    BadSlam,
+    #[msg("Battles can only be delegated to a MagicBlock validator")]
+    UnknownValidator,
     #[msg("Battle cannot be cancelled yet")]
     CannotCancel,
 }

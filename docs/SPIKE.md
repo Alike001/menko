@@ -20,6 +20,8 @@ Goal: prove the five MagicBlock pieces Menko depends on work on devnet before an
 - `Battle` (~1.1 KB) and `Pack` overflowed the 4 KB stack in `create_battle` (v0: access violation at 0x0; v3: "account data too small for instruction"). Fix: `Box<Account<…>>` for both.
 - `anchor idl build -o` needs the output directory to exist.
 
+> Update 2026-12-21: the program gained the Slam move, fixed ER validators and a fixed VRF queue; REVEAL is 1 s and the window 20 s. Growing the program needed `solana program extend` before the upgrade. devnet-eu draws took 1.3–2.2 s against 2.6–4.0 s on devnet-as from our location, so the app uses devnet-eu.
+
 ## First full run (2026-12-20, devnet-as)
 
 Battle `G85bJ5Fkrf9EHhCeVxwgZn1mrSu2wKp4BqMyG559cnpE`: create → bot → delegate → 3 VRF rounds → market minute → bell ($41.41 vs $64.97, bot won) → settle → payout (status 6). Explorer links: `scripts/out/`.

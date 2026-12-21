@@ -101,19 +101,19 @@ export function Landing({ burner }: { burner: Burner }) {
             <em>The market</em> picks the winner.
           </h1>
           <p className="lede">
-            Every card is a real amount of a real coin: 0.25 SOL, 5M BONK, a sliver of BTC. You and your rivals pull at the same time, then a
-            ten-second market minute plays out on live prices. When the bell rings, the biggest hand takes the whole pot.
+            Every card is a real amount of a real coin: 0.25 SOL, 5M BONK, a sliver of BTC. You and your rivals pull at the same time, then <b>slam</b> one
+            card and call its price up or down: its real move counts ×1000 until the bell. The biggest hand takes the whole pot.
           </p>
           <div className="cta">
-            <button className="btn big" onClick={quick} disabled={busy}>
-              {busy ? "Setting the table…" : "Battle a bot now"}
-            </button>
-            <a className="btn ghost big" href="#/play">
-              Choose a pack
+            <a className="btn big" href="#/practice">
+              Try it now, 30 seconds
             </a>
+            <button className="btn ghost big" onClick={quick} disabled={busy}>
+              {busy ? "Setting the table…" : "Skip to a real battle"}
+            </button>
           </div>
           <p className="muted small">
-            No wallet, no sign-up: a devnet key is made for you in this browser and topped up with free test SOL.
+            No wallet and no sign-up for either. Real battles run on Solana devnet with free test SOL.
           </p>
           {err && <p className="err">{err}</p>}
         </div>
@@ -123,7 +123,7 @@ export function Landing({ burner }: { burner: Burner }) {
       <Ticker />
 
       <section className="steps">
-        <h2 className="h2">One battle, about forty seconds</h2>
+        <h2 className="h2">One battle, under a minute</h2>
         <ol>
           <li>
             <b>Sit down</b>
@@ -134,8 +134,8 @@ export function Landing({ burner }: { burner: Burner }) {
             <span>The table moves into a MagicBlock Ephemeral Rollup. Each round, MagicBlock VRF draws one card for every seat at once.</span>
           </li>
           <li>
-            <b>Market minute</b>
-            <span>Prices stream in from MagicBlock's Pricing Oracle. Your SOL card can overtake their ETH card while you watch.</span>
+            <b>Slam</b>
+            <span>You get one move and 20 seconds. Pick a card, call it up or down, and its live oracle price move counts ×1000.</span>
           </li>
           <li>
             <b>Bell</b>
@@ -155,19 +155,19 @@ export function Landing({ burner }: { burner: Burner }) {
           </thead>
           <tbody>
             <tr>
-              <td>"The bots win every time."</td>
+              <td>"The 'pack bots' will win every time if you do battle mode."<small>PackDraw review, Trustpilot</small></td>
               <td>Bots are labelled, paid for by whoever adds them, and draw from the same VRF output as you. Check any round yourself.</td>
             </tr>
             <tr>
-              <td>"Provably fair is a lie."</td>
+              <td>"Provability fairness is complete lie."<small>PackDraw review, Trustpilot</small></td>
               <td>The odds are copied into the battle when it's created. The draw comes from MagicBlock VRF, and the page recomputes every card from it.</td>
             </tr>
             <tr>
-              <td>"Card values are whatever they say."</td>
-              <td>A card is a fixed amount of a coin. Its value is the oracle price at the bell, readable by anyone.</td>
+              <td>"When I win I get like AT MOST 3/4 of the battle value back."<small>PackDraw review, Trustpilot</small></td>
+              <td>The winner gets the whole pot, with no cut taken. Card values are the oracle price at the bell, readable by anyone.</td>
             </tr>
             <tr>
-              <td>"Withdrawals got reversed."</td>
+              <td>Withdrawals reversed, funds "taken back".<small>fairness.gg review</small></td>
               <td>There is nothing to withdraw. The program pays the winner straight from the vault as soon as the result lands on Solana.</td>
             </tr>
           </tbody>
@@ -179,7 +179,7 @@ export function Landing({ burner }: { burner: Burner }) {
         <div className="stack-grid">
           <div>
             <b>Ephemeral Rollups</b>
-            <span>The whole battle runs in a rollup: pulls, reactions and the bell cost nothing and land in milliseconds.</span>
+            <span>The whole battle runs in a rollup: pulls, slams, reactions and the bell have no fees and no pop-ups.</span>
           </div>
           <div>
             <b>VRF</b>

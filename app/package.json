@@ -1,5 +1,5 @@
 {
-  "name": "app",
+  "name": "menko-app",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -25,5 +25,10 @@
     "oxlint": "^1.97.0",
     "typescript": "~7.0.2",
     "vite": "^8.4.3"
+  },
+  "overrides": {
+    "rpc-websockets": {
+      "uuid": "11.1.0"
+    }
   }
 }

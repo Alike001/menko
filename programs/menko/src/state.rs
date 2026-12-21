@@ -7,9 +7,13 @@ pub const MAX_REACTIONS: usize = 8;
 pub const NO_PULL: u8 = u8::MAX;
 
 /// Seconds a round stays on screen before the next one can be requested.
-pub const REVEAL_SECS: i64 = 3;
-/// Length of the "market minute" between the last pull and the bell.
-pub const MARKET_SECS: i64 = 10;
+pub const REVEAL_SECS: i64 = 1;
+/// Length of the slam window between the last pull and the bell.
+pub const MARKET_SECS: i64 = 20;
+/// A slammed card's price move counts this many times (0.03% on the market = 30% on the card).
+pub const SLAM_BOOST: i128 = 1_000;
+/// A slammed card is worth at most this many times its normal value (and never less than 0).
+pub const SLAM_MAX_MULT: i128 = 3;
 /// A VRF request older than this can be replaced (the old callback is then ignored).
 pub const VRF_RETRY_SECS: i64 = 8;
 /// An unfilled battle can be cancelled by anyone after this long.
@@ -51,6 +55,23 @@ pub struct Pack {
 pub struct Reaction {
     pub who: Pubkey,
     pub emoji: u8,
+}
+
+pub mod dir {
+    pub const NONE: u8 = 0;
+    pub const UP: u8 = 1;
+    pub const DOWN: u8 = 2;
+}
+
+/// The one move each seat makes in the slam window: pick a card, call its price up or down.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Default, InitSpace, PartialEq, Eq, Debug)]
+pub struct Slam {
+    /// Which of the seat's cards (round index).
+    pub card: u8,
+    /// `dir::NONE` until the seat slams.
+    pub dir: u8,
+    /// Oracle price when the card was slammed.
+    pub price: i64,
 }
 
 pub mod status {
@@ -133,6 +154,8 @@ pub struct Battle {
     pub last_progress_at: i64,
     pub bump: u8,
     pub vault_bump: u8,
+    /// One slam per seat.
+    pub slams: [Slam; MAX_SEATS],
 }
 
 /// Holds every entry. Lives on Solana and is never delegated.

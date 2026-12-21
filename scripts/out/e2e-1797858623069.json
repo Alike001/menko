@@ -1,0 +1,85 @@
+{
+  "region": "as",
+  "battle": "4DCdiG5zfUVpBTWmbPWqCRaroKLSuypLS2gGqF5m5ben",
+  "values": [
+    86.249152,
+    135.091058,
+    34.711185
+  ],
+  "proof": [
+    {
+      "step": "create_battle",
+      "layer": "Solana",
+      "link": "https://explorer.solana.com/tx/zJdmx4eLyqFuSEM37MHJrXtBtb9Pm8QBCT3PyQpZcceXVrLZhxaaLPSphCUoeRFxEsDXFXSjJ9Y3KKhPjG8vuhG?cluster=devnet"
+    },
+    {
+      "step": "join_battle (second player)",
+      "layer": "Solana",
+      "link": "https://explorer.solana.com/tx/35EXEdZHLeM1ex8xxuFjW8FToNuokC6KUJzoXw7SkfiYgqbCwytNzW5LfatWShDND21Q62PEWem8hSZj8XFBmGtT?cluster=devnet"
+    },
+    {
+      "step": "add_bot (battle full)",
+      "layer": "Solana",
+      "link": "https://explorer.solana.com/tx/3R4o896ggUvzgyCRBgyTX8tH3uUhfeyqrVz4igPMviMPqswQ8Qqp9JSAymbisB71hZip5RJyT9T1XuqhHBGfTgUd?cluster=devnet"
+    },
+    {
+      "step": "delegate_battle",
+      "layer": "Solana",
+      "link": "https://explorer.solana.com/tx/3vCu1a2M8nJ55qoHuL95KD4tpubR4PoAKvmev9wK9jUwRSt37ERXdi2m3NsA1vcGEFm7LA7BSTeGUBLmbTQYTH55?cluster=devnet"
+    },
+    {
+      "step": "request_round 1",
+      "layer": "ER",
+      "link": "https://explorer.solana.com/tx/3j6GpBvsiNshHaTdx85HZFaQp6iRDxcmhg4GPs2mWGp7PG32Vk65CoKF4exyuwtJEUYy9tf3Kk9qaJL2fx9zcxLr?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app"
+    },
+    {
+      "step": "request_round 2",
+      "layer": "ER",
+      "link": "https://explorer.solana.com/tx/gpQ6ePho9bzKWGs9hRk4Sy4sgVRxt45HbSiP9KnU1h2B3cHSrtb2p2Cy2CB91EZ8uQKqVRCtEAQd1m1vFfh1fij?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app"
+    },
+    {
+      "step": "request_round 3",
+      "layer": "ER",
+      "link": "https://explorer.solana.com/tx/4r9CwCi4LwheSinDbX7MJt6JRHneLSqRaxAn2mHhUwLikA4U5GHcQT3fjdAF1Pb4nKPgYn7YHx8wzRHspyJr4KXF?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app"
+    },
+    {
+      "step": "open_market",
+      "layer": "ER",
+      "link": "https://explorer.solana.com/tx/5gqmFeAzKpSkHNJsKgWpPjRnMsvVHfbUxqp3CDTHsvy7FdNtLe6kBjhvcQQkvcV6z527uqeABDzpwpxevAfH3qoB?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app"
+    },
+    {
+      "step": "slam: player 1 calls UP",
+      "layer": "ER",
+      "link": "https://explorer.solana.com/tx/3zkH4tfzAqdwMy48uFcd7j6gbLiGvWMU18z3p7owdsSrU8MLRQqGTuEJbK3cRiMhaHCHVpTAVXhoZFkbSbpENEbB?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app"
+    },
+    {
+      "step": "slam: player 2 calls DOWN",
+      "layer": "ER",
+      "link": "https://explorer.solana.com/tx/5fRrQLUCxmUW6AbNFhJX6iAWj2GgfTbbs78eoiYXsLWmPsMX5hpE6H8JhCsZZL2congxdwguBdZXs8oUpp6GUtdt?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app"
+    },
+    {
+      "step": "ring_bell",
+      "layer": "ER",
+      "link": "https://explorer.solana.com/tx/21BXe9hhkuKnBTM7gZsnCHnMTVxE7aTE6YHnH6fspHi266x7vy2FfypngheKeNAWPw2waNYbxe3v7vfRXHKoJBg1?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app"
+    },
+    {
+      "step": "settle (commit + undelegate)",
+      "layer": "ER",
+      "link": "https://explorer.solana.com/tx/5R7nwSf9RZ24eusSuMMMUfGhA55t2mUZ4MPpUqAJAZDLN2hVDhBt5JyWzEhivyTuMGbGekmN3cqX25tfDfNRoRBT?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app"
+    },
+    {
+      "step": "payout",
+      "layer": "Solana",
+      "link": "https://explorer.solana.com/tx/2vdUmPqCMCTXwrrUTp5Qtto9QvBHP2BS8rvz4nVv3FnvCWSsUaq791eiSaCmJwXu7b16fSNpL1A712go2i9Cboya?cluster=devnet"
+    }
+  ],
+  "blocked": [
+    "delegate before the table is full -> WrongStage",
+    "hand the battle to an unknown validator -> UnknownValidator",
+    "pay out before the battle is played -> WrongStage",
+    "slam twice -> BadSlam",
+    "slam someone else's card -> BadSlam",
+    "ring the bell early -> TooEarly",
+    "redirect the pot to another wallet -> BadSeatAccounts"
+  ]
+}

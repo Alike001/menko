@@ -682,7 +682,8 @@ export type Menko = {
     {
       "name": "openMarket",
       "docs": [
-        "Start the market minute: snapshot every card's live price.",
+        "Open the slam window: snapshot every card's live price. Bots slam right away, with the",
+        "card and direction taken from the last round's VRF output, so nobody steers them.",
         "Remaining accounts: the oracle feed of each asset in the pack (any order)."
       ],
       "discriminator": [
@@ -951,7 +952,8 @@ export type Menko = {
         },
         {
           "name": "oracleQueue",
-          "writable": true
+          "writable": true,
+          "address": "5hBR571xnXppuCPveTrctfTU7tJLSN94nq7kv7FRK5Tc"
         },
         {
           "name": "programIdentity",
@@ -1107,6 +1109,48 @@ export type Menko = {
         }
       ],
       "args": []
+    },
+    {
+      "name": "slam",
+      "docs": [
+        "The player's move: slam one of your cards and call its price up or down. From this",
+        "moment its move counts SLAM_BOOST times. One slam per seat, and it can't be undone.",
+        "Remaining accounts: the oracle feed of the slammed card's asset."
+      ],
+      "discriminator": [
+        180,
+        66,
+        199,
+        254,
+        45,
+        138,
+        180,
+        54
+      ],
+      "accounts": [
+        {
+          "name": "caller",
+          "signer": true
+        },
+        {
+          "name": "battle",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "seat",
+          "type": "u8"
+        },
+        {
+          "name": "card",
+          "type": "u8"
+        },
+        {
+          "name": "direction",
+          "type": "u8"
+        }
+      ]
     }
   ],
   "accounts": [
@@ -1188,6 +1232,19 @@ export type Menko = {
         229,
         18,
         87
+      ]
+    },
+    {
+      "name": "slammed",
+      "discriminator": [
+        179,
+        78,
+        164,
+        47,
+        175,
+        2,
+        232,
+        149
       ]
     }
   ],
@@ -1279,6 +1336,16 @@ export type Menko = {
     },
     {
       "code": 6017,
+      "name": "badSlam",
+      "msg": "Only the seat's player can slam, once, on a card they hold"
+    },
+    {
+      "code": 6018,
+      "name": "unknownValidator",
+      "msg": "Battles can only be delegated to a MagicBlock validator"
+    },
+    {
+      "code": 6019,
       "name": "cannotCancel",
       "msg": "Battle cannot be cancelled yet"
     }
@@ -1517,6 +1584,22 @@ export type Menko = {
           {
             "name": "vaultBump",
             "type": "u8"
+          },
+          {
+            "name": "slams",
+            "docs": [
+              "One slam per seat."
+            ],
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "slam"
+                  }
+                },
+                4
+              ]
+            }
           }
         ]
       }
@@ -1702,6 +1785,66 @@ export type Menko = {
                 4
               ]
             }
+          }
+        ]
+      }
+    },
+    {
+      "name": "slam",
+      "docs": [
+        "The one move each seat makes in the slam window: pick a card, call its price up or down."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "card",
+            "docs": [
+              "Which of the seat's cards (round index)."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "dir",
+            "docs": [
+              "`dir::NONE` until the seat slams."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "price",
+            "docs": [
+              "Oracle price when the card was slammed."
+            ],
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "slammed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "battle",
+            "type": "pubkey"
+          },
+          {
+            "name": "seat",
+            "type": "u8"
+          },
+          {
+            "name": "card",
+            "type": "u8"
+          },
+          {
+            "name": "direction",
+            "type": "u8"
+          },
+          {
+            "name": "price",
+            "type": "i64"
           }
         ]
       }

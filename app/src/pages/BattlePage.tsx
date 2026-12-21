@@ -9,15 +9,17 @@ import {
   joinBattle,
   me,
   react,
+  slam,
   type BattleView,
   type PackView,
 } from "../lib/chain";
-import { useBattle, useNow, useQuotes, type Burner } from "../lib/hooks";
+import { useBattle, useChainNow, useQuotes, type Burner } from "../lib/hooks";
+import { useSounds } from "../lib/useSounds";
 import { Table, isEmpty, leaders, seatName, seatValues } from "../components/Table";
 
 const EMOJI = ["🔥", "😱", "😂", "👏", "💎", "🪦"];
 
-function phase(b: BattleView, nowSec: number): { title: string; sub: string; clock?: number } {
+function phase(b: BattleView, nowSec: number, canSlam: boolean): { title: string; sub: string; clock?: number } {
   const S = STATUS;
   const pot = (b.entryLamports * b.seatCount) / 1e9;
   if (b.status === S.OPEN) {
@@ -30,17 +32,20 @@ function phase(b: BattleView, nowSec: number): { title: string; sub: string; clo
     const wait = Math.max(0, Math.ceil(b.nextAt - nowSec));
     return { title: `Round ${b.round + 1} of ${b.rounds}`, sub: wait ? `Next pull in ${wait}s` : "Pulling…" };
   }
-  if (b.status === S.PULLED) return { title: "All cards out", sub: "The market minute is about to open" };
+  if (b.status === S.PULLED) return { title: "All cards out", sub: "Get ready to slam one of them" };
   if (b.status === S.MARKET) {
     const left = Math.max(0, b.bellAt - nowSec);
     return {
-      title: "Market minute",
-      sub: b.mode === 1 ? "Crazy mode: the lowest hand wins. Root for the dip." : "Prices are live. Your cards move with the market.",
+      title: canSlam ? "Slam one card" : "Waiting for the bell",
+      sub:
+        (canSlam
+          ? "Call its price up or down. From then on its real move counts ×1000."
+          : "Slammed cards move ×1000 with the live price.") + (b.mode === 1 ? " Crazy mode: the lowest hand wins." : ""),
       clock: left,
     };
   }
   if (b.status === S.DONE) return { title: "Bell!", sub: "Committing the result back to Solana…" };
-  if (b.status === S.PAID) return { title: "Paid out", sub: `The ${pot} SOL pot went to the winner on Solana` };
+  if (b.status === S.PAID) return { title: "Paid out", sub: `The program sent the ${pot} SOL pot straight from the vault` };
   if (b.status === S.VOID) return { title: "Voided", sub: "The battle stalled; every entry is being refunded" };
   return { title: "Cancelled", sub: "Every entry was refunded" };
 }
@@ -69,10 +74,11 @@ function verifyRound(b: BattleView, r: number): { seat: number; word: number; ro
 export function BattlePage({ address, burner }: { address: string; burner: Burner }) {
   const funded = (burner.sol ?? 0) >= 0.003;
   const { battle: b, missing, log, note, refresh } = useBattle(address, funded);
-  const now = useNow(200) / 1000;
+  const now = useChainNow(100);
+  useSounds(b);
   const assets = useMemo(() => (b ? b.items.map((i) => i.asset) : []), [b?.items.length, b?.address]); // eslint-disable-line react-hooks/exhaustive-deps
   const live = !!b && b.status !== STATUS.PAID && b.status !== STATUS.DONE;
-  const quotes = useQuotes(live ? assets : [], 900);
+  const quotes = useQuotes(live ? assets : [], 500);
   const [pack, setPack] = useState<PackView | null>(null);
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
@@ -105,8 +111,10 @@ export function BattlePage({ address, burner }: { address: string; burner: Burne
   if (missing) return <main className="page narrow"><h1 className="h1">No battle here</h1><p>That address is not a Menko battle. <a href="#/play">Find one to play →</a></p></main>;
   if (!b) return <main className="page narrow"><p className="muted">Loading the table…</p></main>;
 
-  const ph = phase(b, now);
-  const mine = b.seats.slice(0, b.seatCount).includes(me.publicKey.toBase58());
+  const mySeat = b.seats.slice(0, b.seatCount).findIndex((s, i) => s === me.publicKey.toBase58() && !b.isBot[i]);
+  const mine = mySeat >= 0;
+  const canSlam = mine && b.status === STATUS.MARKET && b.slams[mySeat].dir === 0 && now < b.bellAt;
+  const ph = phase(b, now, canSlam);
   const pot = (b.entryLamports * b.seatCount) / 1e9;
   const values = seatValues(b, quotes);
   const lead = leaders(b, values);
@@ -134,6 +142,20 @@ export function BattlePage({ address, burner }: { address: string; burner: Burne
     if (b.layer !== "er" || !funded) return;
     setFloating((f) => [...f, { id: -Date.now(), e: EMOJI[i], x: 10 + Math.random() * 80 }]);
     react(b, i).catch(() => {});
+  };
+
+  const doSlam = async (seat: number, card: number, dir: 1 | 2) => {
+    setErr("");
+    setBusy("Slamming…");
+    try {
+      const sent = await slam(b, seat, card, dir);
+      note(`You slammed ${ASSETS[b.items[b.pulls[seat][card]].asset].symbol}, calling it ${dir === 1 ? "up" : "down"}`, sent);
+      await refresh();
+    } catch {
+      setErr("That slam didn't land in time.");
+    } finally {
+      setBusy("");
+    }
   };
 
   const share = () => {
@@ -168,20 +190,21 @@ export function BattlePage({ address, burner }: { address: string; burner: Burne
 
       {ph.clock !== undefined && (
         <div className="bell-bar" aria-hidden>
-          <i style={{ width: `${Math.max(0, Math.min(1, ph.clock / 10)) * 100}%` }} />
+          <i style={{ width: `${Math.max(0, Math.min(1, ph.clock / 20)) * 100}%` }} />
         </div>
       )}
 
       {final && winners.length > 0 && (
         <div className="result">
-          <b>{winners.map((w) => seatName(b, w)).join(" & ")}</b> {winners.length > 1 ? "split" : "take"} the {pot} SOL pot
+          <b>{winners.map((w) => seatName(b, w)).join(" & ")}</b>{" "}
+          {winners.length > 1 ? "split" : winners[0] === mySeat ? "win" : "wins"} the {pot} SOL pot
           {" · "}
           {winners.map((w) => fmtUsd(values[w])).join(" / ")} at the bell
         </div>
       )}
 
       <div className="table-wrap">
-        <Table b={b} quotes={quotes} onJoin={b.status === STATUS.OPEN && !mine ? join : undefined} />
+        <Table b={b} quotes={quotes} onJoin={b.status === STATUS.OPEN && !mine ? join : undefined} onSlam={canSlam && !busy ? doSlam : undefined} />
         <div className="floaters" aria-hidden>
           {floating.map((f) => (
             <span key={f.id} style={{ left: `${f.x}%` }}>
@@ -210,9 +233,23 @@ export function BattlePage({ address, burner }: { address: string; burner: Burne
           </div>
         )}
         {final && (
-          <a className="btn" href="#/play">
-            Play again
-          </a>
+          <>
+            <a className="btn" href="#/play">
+              Play again
+            </a>
+            <a
+              className="btn ghost"
+              target="_blank"
+              rel="noreferrer"
+              href={`https://x.com/intent/post?text=${encodeURIComponent(
+                mine && winners.includes(mySeat)
+                  ? `I just won a pack battle on Menko with a ${fmtUsd(values[mySeat])} hand. Every card is real crypto, priced live on @magicblock.`
+                  : `Watch this pack battle on Menko: every card is real crypto, priced live on @magicblock.`,
+              )}&url=${encodeURIComponent(window.location.href)}`}
+            >
+              Share on X
+            </a>
+          </>
         )}
         {busy && <span className="muted">{busy}</span>}
         {err && <span className="err">{err}</span>}
@@ -226,7 +263,7 @@ export function BattlePage({ address, burner }: { address: string; burner: Burne
       <div className="below">
         <section className="panel">
           <h2 className="h3">What just happened</h2>
-          {log.length === 0 && <p className="muted small">Moves you see from this browser appear here, each with its transaction.</p>}
+          {log.length === 0 && <p className="muted small">Moves made from this browser appear here, each with its transaction.</p>}
           <ol className="log">
             {log.map((l) => (
               <li key={l.at + l.text}>

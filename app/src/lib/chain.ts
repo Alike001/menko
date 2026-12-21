@@ -4,6 +4,7 @@ import {
   Keypair,
   LAMPORTS_PER_SOL,
   PublicKey,
+  SYSVAR_CLOCK_PUBKEY,
   Transaction,
   VersionedTransaction,
   type AccountMeta,
@@ -16,9 +17,9 @@ export const PROGRAM_ID = new PublicKey(idl.address);
 export const DELEGATION_PROGRAM = new PublicKey("DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh");
 const EPHEMERAL_VRF_QUEUE = new PublicKey("5hBR571xnXppuCPveTrctfTU7tJLSN94nq7kv7FRK5Tc");
 
-export const BASE_RPC = import.meta.env.VITE_BASE_RPC ?? "https://api.devnet.solana.com";
-export const ER_RPC = import.meta.env.VITE_ER_RPC ?? "https://devnet-as.magicblock.app";
-export const ER_VALIDATOR = new PublicKey(import.meta.env.VITE_ER_VALIDATOR ?? "MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57");
+export const BASE_RPC = import.meta.env.VITE_BASE_RPC ?? "https://rpc.magicblock.app/devnet";
+export const ER_RPC = import.meta.env.VITE_ER_RPC ?? "https://devnet-eu.magicblock.app";
+export const ER_VALIDATOR = new PublicKey(import.meta.env.VITE_ER_VALIDATOR ?? "MEUGGrYPxKk17hCr7wpT6s8dtNokZj5U2L57vjYMS8e");
 
 export const base = new Connection(BASE_RPC, "confirmed");
 export const er = new Connection(ER_RPC, { commitment: "confirmed", wsEndpoint: ER_RPC.replace("https", "wss") });
@@ -31,6 +32,19 @@ export const explorerAccount = (a: string, layer: "solana" | "er" = "solana") =>
   layer === "solana"
     ? `https://explorer.solana.com/address/${a}?cluster=devnet`
     : `https://explorer.solana.com/address/${a}?cluster=custom&customUrl=${encodeURIComponent(ER_RPC)}`;
+
+// ───────────────────────── chain clock ─────────────────────────
+// Timers follow the rollup's clock, so a visitor's wrong system clock can't break a battle.
+let skewMs = 0;
+export async function syncClock(): Promise<void> {
+  const t0 = Date.now();
+  const info = await er.getAccountInfo(SYSVAR_CLOCK_PUBKEY, "confirmed");
+  if (!info) return;
+  const chainMs = Number((info.data as Buffer).readBigInt64LE(32)) * 1000;
+  // The sysvar has whole seconds; aim for the middle of that second.
+  skewMs = chainMs + 500 - (t0 + Date.now()) / 2;
+}
+export const chainNow = () => (Date.now() + skewMs) / 1000;
 
 // ───────────────────────── burner wallet ─────────────────────────
 // A throwaway devnet key kept in this browser. No extension, no popups.
@@ -117,6 +131,8 @@ export const NO_PULL = 255;
 
 export type Item = { asset: number; rarity: number; weight: number; qtyNano: number };
 export type PackView = { address: string; name: string; priceLamports: number; items: Item[]; totalWeight: number };
+/** dir: 0 = not slammed yet, 1 = up, 2 = down. */
+export type SlamView = { card: number; dir: number; price: number };
 export type BattleView = {
   address: string;
   layer: "solana" | "er";
@@ -149,6 +165,7 @@ export type BattleView = {
   reactionSeq: number;
   createdAt: number;
   lastProgressAt: number;
+  slams: SlamView[];
 };
 
 const num = (x: BN | number) => (typeof x === "number" ? x : Number(x.toString()));
@@ -197,6 +214,8 @@ function toBattle(address: string, layer: "solana" | "er", b: any): BattleView {
     reactionSeq: b.reactionSeq,
     createdAt: num(b.createdAt),
     lastProgressAt: num(b.lastProgressAt),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    slams: b.slams.map((s: any) => ({ card: s.card, dir: s.dir, price: num(s.price) })),
   };
 }
 
@@ -257,7 +276,7 @@ export async function listBattles(): Promise<{ open: BattleView[]; live: BattleV
     }
   };
   const byNew = (x: BattleView, y: BattleView) => y.createdAt - x.createdAt;
-  const now = Date.now() / 1000;
+  const now = chainNow();
   return {
     open: open.map(dec("solana")).filter((b): b is BattleView => !!b).sort(byNew),
     live: live
@@ -334,10 +353,19 @@ export async function createBattle(opts: {
         .instruction(),
     );
   }
+  // A full table goes straight into the rollup in the same transaction.
+  if (opts.bots === opts.seats - 1) ixs.push(await delegateIx(battle, me.publicKey, seed));
   const tx = new Transaction().add(...ixs);
   const sig = await baseProgram.provider.sendAndConfirm!(tx);
   return { battle: battle.toBase58(), sent: [{ sig, layer: "solana" }] };
 }
+
+const delegateIx = (battle: PublicKey, creator: PublicKey, seed: BN) =>
+  baseProgram.methods
+    .delegateBattle(creator, seed)
+    .accountsPartial({ payer: me.publicKey, battle })
+    .remainingAccounts([{ pubkey: ER_VALIDATOR, isSigner: false, isWritable: false }])
+    .instruction();
 
 export async function joinBattle(b: BattleView, seat: number): Promise<Sent> {
   const battle = new PublicKey(b.address);
@@ -403,11 +431,8 @@ export async function runStep(step: Step, b: BattleView): Promise<Sent> {
   const battle = new PublicKey(b.address);
   switch (step) {
     case "delegate": {
-      const sig = await baseProgram.methods
-        .delegateBattle(new PublicKey(b.creator), new BN(b.seed))
-        .accountsPartial({ payer: me.publicKey, battle })
-        .remainingAccounts([{ pubkey: ER_VALIDATOR, isSigner: false, isWritable: false }])
-        .rpc();
+      const ix = await delegateIx(battle, new PublicKey(b.creator), new BN(b.seed));
+      const sig = await baseProgram.provider.sendAndConfirm!(new Transaction().add(ix));
       return { sig, layer: "solana" };
     }
     case "request_round": {
@@ -442,6 +467,17 @@ export async function runStep(step: Step, b: BattleView): Promise<Sent> {
     case "refund":
       return cancelOrRefund(b);
   }
+}
+
+/** The player's move: slam one card and call its price up (1) or down (2). */
+export async function slam(b: BattleView, seat: number, card: number, dir: number): Promise<Sent> {
+  const feed = new PublicKey(ASSETS[b.items[b.pulls[seat][card]].asset].feed);
+  const tx = await erProgram.methods
+    .slam(seat, card, dir)
+    .accountsPartial({ caller: me.publicKey, battle: new PublicKey(b.address) })
+    .remainingAccounts([{ pubkey: feed, isSigner: false, isWritable: false }])
+    .transaction();
+  return { sig: await sendEr(tx), layer: "er" };
 }
 
 export async function react(b: BattleView, emoji: number): Promise<Sent> {

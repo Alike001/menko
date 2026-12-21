@@ -1,8 +1,10 @@
 // One full Menko battle on devnet, end to end, with explorer links for every step.
 //
-//   Solana:  create pack -> create battle -> add bot -> delegate to the Ephemeral Rollup
-//   ER:      3 rounds of VRF pulls -> open market minute -> ring the bell (oracle prices) -> settle
+//   Solana:  create battle -> a second player joins -> add bot -> delegate to the Ephemeral Rollup
+//   ER:      3 rounds of VRF pulls -> open the slam window -> players slam -> bell (oracle prices) -> settle
 //   Solana:  wait for the commit -> pay the winner from the vault
+//
+// Along the way it tries to cheat, and fails if any cheat is accepted.
 //
 // Usage: KEYPAIR=~/wallet.json npx tsx e2e.ts [as|eu|us]
 import { AnchorProvider, BN, Program, Wallet } from "@anchor-lang/core";
@@ -45,6 +47,7 @@ const ITEMS = [
 
 const keyPath = (process.env.KEYPAIR ?? "~/.config/solana/id.json").replace("~", os.homedir());
 const payer = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(keyPath, "utf8"))));
+const rival = Keypair.generate(); // second human player, funded for this run
 const wallet = new Wallet(payer);
 const base = new Connection(BASE_RPC, "confirmed");
 const er = new Connection(ER.rpc, { commitment: "confirmed", wsEndpoint: ER.rpc.replace("https", "wss") });
@@ -62,16 +65,33 @@ function log(step: string, layer: "Solana" | "ER", sig: string) {
   console.log(`  ✓ ${step.padEnd(28)} ${layer.padEnd(6)} ${link}`);
 }
 
-async function sendEr(step: string, tx: Transaction) {
-  tx.feePayer = payer.publicKey;
+/** Runs an instruction that must be rejected with the given program error. */
+async function mustFail(what: string, code: string, run: () => Promise<unknown>) {
+  try {
+    await run();
+  } catch (e) {
+    const text = `${e} ${JSON.stringify((e as any).logs ?? "")}`;
+    const n = (idl.errors as { code: number; name: string }[]).find((x) => x.name === code)!.code;
+    if (!text.includes(code) && !text.includes(String(n)) && !text.includes(`0x${n.toString(16)}`)) {
+      throw new Error(`"${what}" failed for the wrong reason: ${text.slice(0, 400)}`);
+    }
+    blocked.push(`${what} -> ${code}`);
+    console.log(`  ✗ blocked: ${what} (${code})`);
+    return;
+  }
+  throw new Error(`CHEAT ACCEPTED: ${what}`);
+}
+const blocked: string[] = [];
+
+async function sendEr(step: string, tx: Transaction, signer = payer) {
+  tx.feePayer = signer.publicKey;
   tx.recentBlockhash = (await er.getLatestBlockhash()).blockhash;
-  tx.sign(payer);
+  tx.sign(signer);
   const sig = await er.sendRawTransaction(tx.serialize(), { skipPreflight: true });
   await er.confirmTransaction(sig, "confirmed");
   const st = await er.getTransaction(sig, { maxSupportedTransactionVersion: 0, commitment: "confirmed" });
   if (st?.meta?.err) {
-    console.error(st.meta.logMessages?.join("\n"));
-    throw new Error(`${step} failed on the ER: ${JSON.stringify(st.meta.err)}`);
+    throw new Error(`${step} failed on the ER: ${JSON.stringify(st.meta.err)}\n${st.meta.logMessages?.join("\n")}`);
   }
   log(step, "ER", sig);
   return sig;
@@ -98,7 +118,7 @@ async function main() {
     log("create_pack", "Solana", sig);
   } else console.log(`  · pack ${pack.toBase58()} already exists`);
 
-  // 2. Battle: 2 seats, 3 rounds, normal mode; seat 1 is an open bot.
+  // 2. Battle: 3 seats, 3 rounds, normal mode; seat 1 is a second human, seat 2 an open bot.
   const seed = new BN(Date.now());
   const [battle] = PublicKey.findProgramAddressSync(
     [Buffer.from("battle"), payer.publicKey.toBuffer(), seed.toArrayLike(Buffer, "le", 8)],
@@ -106,12 +126,26 @@ async function main() {
   );
   const [vault] = PublicKey.findProgramAddressSync([Buffer.from("vault"), battle.toBuffer()], programId);
   let sig = await baseProgram.methods
-    .createBattle(seed, 2, 3, 0, 0)
+    .createBattle(seed, 3, 3, 0, 0)
     .accountsPartial({ creator: payer.publicKey, pack, battle, vault })
     .rpc();
   log("create_battle", "Solana", sig);
-  sig = await baseProgram.methods.addBot(1).accountsPartial({ player: payer.publicKey, battle, vault }).rpc();
+  await mustFail("delegate before the table is full", "WrongStage", () =>
+    baseProgram.methods.delegateBattle(payer.publicKey, seed).accountsPartial({ payer: payer.publicKey, battle })
+      .remainingAccounts([{ pubkey: new PublicKey(ER.validator), isSigner: false, isWritable: false }]).rpc());
+  sig = await baseProgram.provider.sendAndConfirm!(new Transaction().add(
+    SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: rival.publicKey, lamports: 15_000_000 }),
+    await baseProgram.methods.joinBattle(1).accountsPartial({ player: rival.publicKey, battle, vault }).instruction(),
+  ), [rival]);
+  log("join_battle (second player)", "Solana", sig);
+  sig = await baseProgram.methods.addBot(2).accountsPartial({ player: payer.publicKey, battle, vault }).rpc();
   log("add_bot (battle full)", "Solana", sig);
+
+  await mustFail("hand the battle to an unknown validator", "UnknownValidator", () =>
+    baseProgram.methods.delegateBattle(payer.publicKey, seed).accountsPartial({ payer: payer.publicKey, battle })
+      .remainingAccounts([{ pubkey: rival.publicKey, isSigner: false, isWritable: false }]).rpc());
+  await mustFail("pay out before the battle is played", "WrongStage", () =>
+    baseProgram.methods.payout().accountsPartial({ caller: payer.publicKey, battle, vault, creator: payer.publicKey }).rpc());
 
   // 3. Delegate to the chosen ER validator.
   sig = await baseProgram.methods
@@ -147,8 +181,8 @@ async function main() {
       await sleep(250);
     }
     if ((b.round as number) <= r) throw new Error(`VRF callback for round ${r + 1} never arrived`);
-    const pulls = (b.pulls as number[][]).slice(0, 2).map((s) => s[r]);
-    console.log(`    round ${r + 1} drawn in ${Date.now() - t0} ms: you ${SYMBOL[ITEMS[pulls[0]].asset]}, bot ${SYMBOL[ITEMS[pulls[1]].asset]}`);
+    const pulls = (b.pulls as number[][]).slice(0, 3).map((s) => SYMBOL[ITEMS[s[r]].asset]);
+    console.log(`    round ${r + 1} drawn in ${Date.now() - t0} ms: ${pulls.join(" / ")}`);
   }
 
   // 5. Market minute + bell, priced by the MagicBlock oracle on the ER.
@@ -164,14 +198,34 @@ async function main() {
   let tx = await erProgram.methods.openMarket().accountsPartial({ caller: payer.publicKey, battle }).remainingAccounts(feeds).transaction();
   await sendEr("open_market", tx);
   b = await fetchBattle(erProgram, battle);
+
+  // The players' move: slam the best card, one up, one down.
+  const slam = async (label: string, who: Keypair, seat: number, dir: number, card?: number) => {
+    const worth = (b.pulls as number[][])[seat].slice(0, rounds).map((i) => (Number(b.openPrices[i].toString()) * Number(b.items[i].qtyNano.toString())) / (ITEMS[i].asset === 4 ? 100 : 1));
+    const c = card ?? worth.indexOf(Math.max(...worth));
+    const feed = new PublicKey(FEEDS[ITEMS[(b.pulls as number[][])[seat][c]].asset]);
+    const itx = await erProgram.methods.slam(seat, c, dir).accountsPartial({ caller: who.publicKey, battle })
+      .remainingAccounts([{ pubkey: feed, isSigner: false, isWritable: false }]).transaction();
+    const t = Date.now();
+    await sendEr(label, itx, who);
+    return Date.now() - t;
+  };
+  const ms = await slam("slam: player 1 calls UP", payer, 0, 1);
+  console.log(`    confirmed in ${ms} ms`);
+  await mustFail("slam twice", "BadSlam", () => slam("x", payer, 0, 2));
+  await mustFail("slam someone else's card", "BadSlam", () => slam("x", payer, 1, 1));
+  await slam("slam: player 2 calls DOWN", rival, 1, 2);
+  await mustFail("ring the bell early", "TooEarly", async () =>
+    sendEr("x", await erProgram.methods.ringBell().accountsPartial({ caller: payer.publicKey, battle }).remainingAccounts(feeds).transaction()));
+
   const bellWait = Number(b.bellAt) * 1000 - Date.now();
-  console.log(`    market minute: bell in ${Math.max(0, Math.round(bellWait / 1000))} s`);
-  if (bellWait > 0) await sleep(bellWait + 500);
+  console.log(`    slam window: bell in ${Math.max(0, Math.round(bellWait / 1000))} s`);
+  if (bellWait > 0) await sleep(bellWait + 1200);
   tx = await erProgram.methods.ringBell().accountsPartial({ caller: payer.publicKey, battle }).remainingAccounts(feeds).transaction();
   await sendEr("ring_bell", tx);
   b = await fetchBattle(erProgram, battle);
-  const values = (b.values as BN[]).slice(0, 2).map((v) => Number(v.toString()) / 1e6);
-  console.log(`    you $${values[0].toFixed(2)}  bot $${values[1].toFixed(2)}  winners mask ${b.winnerMask}`);
+  const values = (b.values as BN[]).slice(0, 3).map((v) => Number(v.toString()) / 1e6);
+  console.log(`    at the bell: ${values.map((v) => `$${v.toFixed(2)}`).join(" / ")}  winners mask ${b.winnerMask}`);
 
   // 6. Commit + undelegate back to Solana.
   tx = await erProgram.methods.settle().accountsPartial({ payer: payer.publicKey, battle }).transaction();
@@ -183,7 +237,10 @@ async function main() {
   }
 
   // 7. Pay the winner from the vault on Solana.
-  const seats = (b.seats as PublicKey[]).slice(0, 2);
+  const seats = (b.seats as PublicKey[]).slice(0, 3);
+  await mustFail("redirect the pot to another wallet", "BadSeatAccounts", () =>
+    baseProgram.methods.payout().accountsPartial({ caller: payer.publicKey, battle, vault, creator: payer.publicKey })
+      .remainingAccounts(seats.map(() => ({ pubkey: payer.publicKey, isSigner: false, isWritable: true }))).rpc());
   sig = await baseProgram.methods
     .payout()
     .accountsPartial({ caller: payer.publicKey, battle, vault, creator: payer.publicKey })
@@ -196,7 +253,7 @@ async function main() {
   fs.mkdirSync(path.join(here, "out"), { recursive: true });
   fs.writeFileSync(
     path.join(here, "out", `e2e-${seed.toString()}.json`),
-    JSON.stringify({ region: REGION, battle: battle.toBase58(), values, proof }, null, 2),
+    JSON.stringify({ region: REGION, battle: battle.toBase58(), values, proof, blocked }, null, 2),
   );
 }
 

@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   balance,
+  chainNow,
   fetchBattle,
   fetchQuotes,
   fundBurner,
   me,
   nextStep,
   runStep,
+  syncClock,
   watchEr,
   type BattleView,
   type Quote,
@@ -61,6 +63,21 @@ export function useQuotes(assets: number[], ms = 1000): Record<number, Quote> {
     };
   }, [key, ms]);
   return quotes;
+}
+
+/** Seconds on the rollup's clock, re-rendering every `ms`. */
+export function useChainNow(ms = 200): number {
+  const [now, setNow] = useState(chainNow);
+  useEffect(() => {
+    syncClock().catch(() => {});
+    const s = setInterval(() => syncClock().catch(() => {}), 15000);
+    const t = setInterval(() => setNow(chainNow()), ms);
+    return () => {
+      clearInterval(s);
+      clearInterval(t);
+    };
+  }, [ms]);
+  return now;
 }
 
 export type Burner = { address: string; sol: number | null; funding: boolean; fund: () => Promise<boolean>; refresh: () => void };
@@ -139,10 +156,11 @@ export function useBattle(address: string, drive: boolean) {
     const t = setInterval(async () => {
       const b = battleRef.current;
       if (!b || busy.current) return;
-      const step = nextStep(b, Date.now() / 1000 - 0.6);
+      const step = nextStep(b, chainNow() - 0.3);
       if (!step) return;
-      // Back off if the same step just failed (another visitor may have run it).
-      if (lastTry.current && lastTry.current.step === step && Date.now() - lastTry.current.at < 900) return;
+      // Back off if the same step just ran or failed. Settle needs longer: the rollup's copy
+      // still says "done" until Solana has the result.
+      if (lastTry.current && lastTry.current.step === step && Date.now() - lastTry.current.at < (step === "settle" ? 8000 : 900)) return;
       busy.current = true;
       lastTry.current = { step, at: Date.now() };
       try {
@@ -150,8 +168,9 @@ export function useBattle(address: string, drive: boolean) {
         note(STEP_TEXT[step](b), sent);
         await refresh();
       } catch (e) {
+        // Another player's browser often runs the step first; the program rejects the second one.
         const msg = (e as Error).message ?? "";
-        if (!/already|WrongStage|TooEarly|DrawInFlight|0x17/.test(msg)) console.warn(step, msg);
+        if (!/already|WrongStage|TooEarly|DrawInFlight|600[678]|3007|0x177[678]/.test(msg)) console.warn(step, msg);
       } finally {
         busy.current = false;
       }
@@ -165,7 +184,7 @@ export function useBattle(address: string, drive: boolean) {
 const STEP_TEXT: Record<Step, (b: BattleView) => string> = {
   delegate: () => "Battle moved into the Ephemeral Rollup",
   request_round: (b) => `Asked VRF for round ${b.round + 1}`,
-  open_market: () => "Market minute opened: prices snapshotted",
+  open_market: () => "Slam window opened at live prices",
   ring_bell: () => "Bell rung: cards valued at live prices",
   settle: () => "Result committed back to Solana",
   payout: () => "Pot paid out from the vault",

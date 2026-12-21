@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { explorerAccount } from "../lib/chain";
+import { sound } from "../lib/sound";
 import type { Burner } from "../lib/hooks";
 
 export function Logo() {
@@ -14,6 +16,7 @@ export function Logo() {
 }
 
 export function TopBar({ burner }: { burner: Burner }) {
+  const [on, setOn] = useState(sound.isOn);
   const short = `${burner.address.slice(0, 4)}…${burner.address.slice(-4)}`;
   return (
     <header className="topbar">
@@ -21,6 +24,9 @@ export function TopBar({ burner }: { burner: Burner }) {
       <nav className="nav">
         <a href="#/play">Play</a>
         <a href="#/how">How it works</a>
+        <button className="mute" onClick={() => setOn(sound.toggle())} aria-label={on ? "Turn sound off" : "Turn sound on"}>
+          {on ? "Sound on" : "Sound off"}
+        </button>
         <a
           className="chip"
           href={explorerAccount(burner.address)}

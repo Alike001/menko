@@ -19,7 +19,7 @@ export async function startBattle(
   opts: { pack: string; seats: number; rounds: number; crazy: boolean; teams: boolean; bots: number },
   entryLamports: number,
 ): Promise<string> {
-  const need = (entryLamports * (1 + opts.bots)) / 1e9 + 0.02;
+  const need = (entryLamports * (1 + opts.bots)) / 1e9 + 0.012;
   if ((burner.sol ?? 0) < need && !(await burner.fund())) {
     throw new Error("The devnet faucet is busy. Try again in a minute.");
   }

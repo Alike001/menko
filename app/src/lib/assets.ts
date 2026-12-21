@@ -31,6 +31,17 @@ export const toUsd = (asset: number, raw: number) => raw / 10 ** ASSETS[asset].e
 /** USD value of a card: qty in nano-units × price. */
 export const cardUsd = (asset: number, qtyNano: number, raw: number) => (qtyNano / 1e9) * toUsd(asset, raw);
 
+/** Mirrors SLAM_BOOST and SLAM_MAX_MULT in the program. */
+export const SLAM_BOOST = 1000;
+export const SLAM_MAX = 3;
+
+/** How many times its normal value a slammed card is worth right now. */
+export function slamFactor(dir: number, start: number, now: number): number {
+  if (!dir || !start || !now) return 1;
+  const move = ((now - start) / start) * (dir === 1 ? 1 : -1);
+  return Math.min(SLAM_MAX, Math.max(0, 1 + move * SLAM_BOOST));
+}
+
 export function fmtQty(qtyNano: number): string {
   const q = qtyNano / 1e9;
   if (q >= 1_000_000) return `${+(q / 1_000_000).toFixed(2)}M`;

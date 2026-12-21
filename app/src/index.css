@@ -67,7 +67,7 @@ code {
 .display {
   font-family: var(--serif);
   font-weight: 900;
-  font-size: clamp(2.4rem, 5vw, 3.9rem);
+  font-size: clamp(2.3rem, 4.4vw, 3.45rem);
   line-height: 0.98;
   letter-spacing: -0.02em;
   margin: 0.3rem 0 1rem;
@@ -1105,7 +1105,15 @@ code {
     align-items: flex-start;
   }
   .pot {
-    text-align: left;
+    flex-direction: row;
+    align-items: baseline;
+    gap: 0.5rem;
+  }
+  .pot b {
+    font-size: 1.2rem;
+  }
+  .battle-head {
+    gap: 0.6rem;
   }
   .card {
     width: 5.6rem;
@@ -1193,4 +1201,143 @@ code {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* ───── slam ───── */
+.card-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.slam-btns {
+  display: grid;
+  gap: 0.25rem;
+  border-radius: 8px;
+  animation: nudge 1s ease-in-out infinite;
+}
+.slam-btns button {
+  min-height: 2.4rem;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: var(--card);
+  font-weight: 600;
+  font-size: 0.85rem;
+  padding: 0;
+}
+.slam-btns button:first-child {
+  color: var(--green);
+}
+.slam-btns button:last-child {
+  color: var(--red-ink);
+}
+.slam-btns button:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+@keyframes nudge {
+  50% {
+    box-shadow: 0 0 0 4px rgba(209, 67, 43, 0.28);
+  }
+}
+.card.slammed {
+  overflow: visible;
+  animation: slamdown 0.4s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+@keyframes slamdown {
+  0% {
+    transform: scale(1.5) rotate(9deg);
+  }
+  55% {
+    transform: scale(0.92) rotate(-4deg);
+  }
+  100% {
+    transform: rotate(-3deg);
+  }
+}
+.slam-tag {
+  position: absolute;
+  top: -0.7rem;
+  right: -0.6rem;
+  font: 600 0.8rem/1 var(--mono);
+  color: var(--paper);
+  padding: 0.3rem 0.4rem;
+  border-radius: 6px;
+}
+.slam-tag.good {
+  background: var(--green);
+}
+.slam-tag.bad {
+  background: var(--red-ink);
+}
+.card.sm .slam-tag {
+  font-size: 0.65rem;
+}
+.coach {
+  display: flex;
+  align-items: center;
+  gap: 1.1rem;
+  background: var(--card);
+  border: 1.5px solid var(--ink);
+  border-radius: 14px;
+  padding: 1rem 1.2rem;
+  margin: 0.7rem 0 1rem;
+}
+.coach .btn {
+  margin-left: auto;
+  flex: none;
+}
+.coach.urgent {
+  border-color: var(--red);
+  box-shadow: 5px 5px 0 var(--red);
+}
+.coach-step {
+  font: 600 0.85rem var(--mono);
+  color: var(--red-ink);
+}
+.next {
+  margin-top: 1.4rem;
+  padding: 1.2rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 14px;
+  background: var(--paper-2);
+  display: grid;
+  gap: 1rem;
+}
+.next .cta {
+  margin: 0;
+}
+.mute {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.vs small {
+  display: block;
+  font: 0.72rem var(--mono);
+  color: var(--ink-2);
+  margin-top: 0.3rem;
+}
+@media (max-width: 560px) {
+  .coach {
+    flex-wrap: wrap;
+  }
+  .coach .btn {
+    margin: 0;
+    width: 100%;
+  }
+  .slam-btns button {
+    font-size: 0.74rem;
+  }
+  .mute {
+    font-size: 0.8rem;
+  }
+}
+
+.table.compact .hanko {
+  top: auto;
+  bottom: 0.4rem;
+  right: 0.3rem;
+  font-size: 0.75rem;
 }

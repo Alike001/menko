@@ -1,4 +1,4 @@
-import { cardUsd, fmtUsd } from "../lib/assets";
+import { cardUsd, fmtUsd, slamFactor } from "../lib/assets";
 import { NO_PULL, STATUS, me, type BattleView } from "../lib/chain";
 import type { Quote } from "../lib/chain";
 import { Card } from "./Card";
@@ -24,7 +24,9 @@ export function seatValues(b: BattleView, quotes: Record<number, Quote>): number
       if (idx === NO_PULL) continue;
       const it = b.items[idx];
       const q = quotes[it.asset];
-      if (q) v += cardUsd(it.asset, it.qtyNano, q.raw);
+      const sl = b.slams[s];
+      const f = sl.dir && sl.card === r && q ? slamFactor(sl.dir, sl.price, q.raw) : 1;
+      if (q) v += cardUsd(it.asset, it.qtyNano, q.raw) * f;
     }
     return v;
   });
@@ -48,20 +50,21 @@ export function leaders(b: BattleView, values: number[]): number {
   return values.reduce((m, v, i) => (Math.abs(v - best) < 1e-9 ? m | (1 << i) : m), 0);
 }
 
-type Props = { b: BattleView; quotes: Record<number, Quote>; compact?: boolean; onJoin?: (seat: number) => void };
+type Props = { b: BattleView; quotes: Record<number, Quote>; compact?: boolean; onJoin?: (seat: number) => void;
+  /** Present while the viewer can still slam. */
+  onSlam?: (seat: number, card: number, dir: 1 | 2) => void;
+};
 
-export function Table({ b, quotes, compact, onJoin }: Props) {
+export function Table({ b, quotes, compact, onJoin, onSlam }: Props) {
   const values = seatValues(b, quotes);
   const lead = leaders(b, values);
   const final = b.status === STATUS.DONE || b.status === STATUS.PAID;
-  const market = b.status === STATUS.MARKET;
   const priceFor = (r: number, s: number) => {
     const idx = b.pulls[s][r];
-    if (idx === NO_PULL) return { item: undefined, price: undefined, open: undefined };
+    if (idx === NO_PULL) return { item: undefined, price: undefined };
     const item = b.items[idx];
     const price = final ? b.bellPrices[idx] : quotes[item.asset]?.raw;
-    const open = market || final ? b.openPrices[idx] || undefined : undefined;
-    return { item, price, open };
+    return { item, price };
   };
   const maxVal = Math.max(1, ...values);
 
@@ -97,14 +100,16 @@ export function Table({ b, quotes, compact, onJoin }: Props) {
             ) : (
               <div className="cards">
                 {Array.from({ length: b.rounds }, (_, r) => {
-                  const { item, price, open } = priceFor(r, s);
+                  const { item, price } = priceFor(r, s);
+                  const sl = b.slams[s];
                   const tearing = !item && b.vrfPending === r + 1;
                   return (
                     <Card
                       key={r}
                       item={item}
                       price={price}
-                      openPrice={open}
+                      slam={sl.dir && sl.card === r ? sl : undefined}
+                      onSlam={onSlam && mine && !sl.dir ? (d) => onSlam(s, r, d) : undefined}
                       state={item ? "shown" : tearing ? "tearing" : "hidden"}
                       size={compact ? "sm" : "md"}
                     />

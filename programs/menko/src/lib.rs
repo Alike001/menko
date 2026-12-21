@@ -30,6 +30,13 @@ pub const PACK_SEED: &[u8] = b"pack";
 pub const BATTLE_SEED: &[u8] = b"battle";
 pub const VAULT_SEED: &[u8] = b"vault";
 
+/// MagicBlock's devnet ER validators (Asia, Europe, US). A battle can't be handed to anyone else.
+pub const ER_VALIDATORS: [Pubkey; 3] = [
+    pubkey!("MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57"),
+    pubkey!("MEUGGrYPxKk17hCr7wpT6s8dtNokZj5U2L57vjYMS8e"),
+    pubkey!("MUS3hc9TCw4cGC12vHNoYcCGzJG1txjgQLZWVoeNHNd"),
+];
+
 const PROGRAM_IDENTITY: Pubkey = program_identity_pubkey(&crate::ID);
 
 #[ephemeral]
@@ -164,11 +171,12 @@ pub mod menko {
             let b = Battle::try_deserialize(&mut &data[..])?;
             require!(b.status == status::FULL, MenkoError::WrongStage);
         }
-        let validator = ctx.remaining_accounts.first().map(|a| a.key());
+        let validator = ctx.remaining_accounts.first().ok_or(MenkoError::UnknownValidator)?.key();
+        require!(ER_VALIDATORS.contains(&validator), MenkoError::UnknownValidator);
         ctx.accounts.delegate_battle(
             &ctx.accounts.payer,
             &[BATTLE_SEED, creator.as_ref(), &seed.to_le_bytes()],
-            DelegateConfig { validator, ..Default::default() },
+            DelegateConfig { validator: Some(validator), ..Default::default() },
         )?;
         Ok(())
     }
@@ -313,7 +321,8 @@ pub mod menko {
         Ok(())
     }
 
-    /// Start the market minute: snapshot every card's live price.
+    /// Open the slam window: snapshot every card's live price. Bots slam right away, with the
+    /// card and direction taken from the last round's VRF output, so nobody steers them.
     /// Remaining accounts: the oracle feed of each asset in the pack (any order).
     pub fn open_market<'info>(ctx: Context<'info, MarketStep<'info>>) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
@@ -321,9 +330,47 @@ pub mod menko {
         require!(b.status == status::PULLED, MenkoError::WrongStage);
         require!(now >= b.next_at, MenkoError::TooEarly);
         b.open_prices = snapshot_prices(b, ctx.remaining_accounts, now)?;
+        let last = b.randomness[b.rounds as usize - 1];
+        for seat in 0..b.seat_count as usize {
+            if b.is_bot[seat] {
+                let (card, dir) = bot_slam(last[16 + seat], b.rounds);
+                let price = b.open_prices[b.pulls[seat][card as usize] as usize];
+                b.slams[seat] = Slam { card, dir, price };
+            }
+        }
         b.bell_at = now.saturating_add(MARKET_SECS);
         b.last_progress_at = now;
         b.status = status::MARKET;
+        Ok(())
+    }
+
+    /// The player's move: slam one of your cards and call its price up or down. From this
+    /// moment its move counts SLAM_BOOST times. One slam per seat, and it can't be undone.
+    /// Remaining accounts: the oracle feed of the slammed card's asset.
+    pub fn slam<'info>(
+        ctx: Context<'info, MarketStep<'info>>,
+        seat: u8,
+        card: u8,
+        direction: u8,
+    ) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        let b = &mut ctx.accounts.battle;
+        require!(b.status == status::MARKET && now < b.bell_at, MenkoError::WrongStage);
+        let s = seat as usize;
+        require!(
+            s < b.seat_count as usize
+                && !b.is_bot[s]
+                && b.seats[s] == ctx.accounts.caller.key()
+                && card < b.rounds
+                && (direction == dir::UP || direction == dir::DOWN)
+                && b.slams[s].dir == dir::NONE,
+            MenkoError::BadSlam
+        );
+        let asset = b.items[b.pulls[s][card as usize] as usize].asset;
+        let feed = ctx.remaining_accounts.first().ok_or(MenkoError::MissingPriceFeed)?;
+        let price = read_price(asset, feed, now)?;
+        b.slams[s] = Slam { card, dir: direction, price };
+        emit!(Slammed { battle: b.key(), seat, card, direction, price });
         Ok(())
     }
 
@@ -347,7 +394,11 @@ pub mod menko {
                     continue;
                 }
                 let it = b.items[idx as usize];
-                let v = value_micro_usd(it.asset, it.qty_nano, prices[idx as usize])?;
+                let mut v = value_micro_usd(it.asset, it.qty_nano, prices[idx as usize])?;
+                let slam = b.slams[seat];
+                if slam.dir != dir::NONE && slam.card as usize == r {
+                    v = slam_value(v, slam, prices[idx as usize])?;
+                }
                 total = total.checked_add(v).ok_or(MenkoError::MathOverflow)?;
             }
             *value = total;
@@ -436,6 +487,30 @@ fn pick_item(items: &[PackItem], mut roll: u32) -> u8 {
         roll -= w;
     }
     (items.len() - 1) as u8
+}
+
+/// A bot's slam from one VRF byte: low bit = direction, the rest = card.
+fn bot_slam(byte: u8, rounds: u8) -> (u8, u8) {
+    ((byte >> 1) % rounds, if byte & 1 == 0 { dir::UP } else { dir::DOWN })
+}
+
+/// Value of a slammed card: base x (1 + SLAM_BOOST x move in the called direction),
+/// kept between 0 and SLAM_MAX_MULT x base.
+pub fn slam_value(base: u64, slam: Slam, bell_price: i64) -> Result<u64> {
+    require!(slam.price > 0, MenkoError::BadPriceData);
+    let start = slam.price as i128;
+    let mut diff = bell_price as i128 - start;
+    if slam.dir == dir::DOWN {
+        diff = -diff;
+    }
+    let base = base as i128;
+    let boosted = diff
+        .checked_mul(SLAM_BOOST)
+        .and_then(|d| d.checked_add(start))
+        .and_then(|d| d.checked_mul(base))
+        .ok_or(MenkoError::MathOverflow)?
+        / start;
+    u64::try_from(boosted.clamp(0, base * SLAM_MAX_MULT)).map_err(|_| MenkoError::MathOverflow.into())
 }
 
 fn snapshot_prices(b: &Battle, feeds: &[AccountInfo], now: i64) -> Result<[i64; MAX_ITEMS]> {
@@ -578,10 +653,7 @@ pub struct RequestRound<'info> {
     /// CHECK: VRF oracle queue (the delegated queue on the ER).
     #[account(
         mut,
-        constraint = oracle_queue.key() == mbvrf::consts::DEFAULT_EPHEMERAL_QUEUE
-            || oracle_queue.key() == mbvrf::consts::DEFAULT_QUEUE
-            || oracle_queue.key() == mbvrf::consts::DEFAULT_EPHEMERAL_TEST_QUEUE
-            || oracle_queue.key() == mbvrf::consts::DEFAULT_TEST_QUEUE
+        address = mbvrf::consts::DEFAULT_EPHEMERAL_QUEUE
     )]
     pub oracle_queue: UncheckedAccount<'info>,
 }
@@ -626,6 +698,15 @@ pub struct RoundDrawn {
 }
 
 #[event]
+pub struct Slammed {
+    pub battle: Pubkey,
+    pub seat: u8,
+    pub card: u8,
+    pub direction: u8,
+    pub price: i64,
+}
+
+#[event]
 pub struct BellRung {
     pub battle: Pubkey,
     pub values: [u64; MAX_SEATS],
@@ -648,6 +729,27 @@ mod tests {
         assert_eq!(winners(&[5, 9, 3, 0], 3, mode::NORMAL, teams::FREE_FOR_ALL), 0b010);
         assert_eq!(winners(&[9, 9, 3, 0], 3, mode::NORMAL, teams::FREE_FOR_ALL), 0b011);
         assert_eq!(winners(&[5, 9, 3, 0], 3, mode::CRAZY, teams::FREE_FOR_ALL), 0b100);
+    }
+
+    #[test]
+    fn slam_boosts_and_clamps() {
+        let up = Slam { card: 0, dir: dir::UP, price: 1_000_000 };
+        let down = Slam { dir: dir::DOWN, ..up };
+        // +0.03% on the market = +30% on the card, or -30% if you called it down.
+        assert_eq!(slam_value(1_000, up, 1_000_300).unwrap(), 1_300);
+        assert_eq!(slam_value(1_000, down, 1_000_300).unwrap(), 700);
+        assert_eq!(slam_value(1_000, up, 1_000_000).unwrap(), 1_000);
+        // Never below zero, never above 3x.
+        assert_eq!(slam_value(1_000, down, 1_500_000).unwrap(), 0);
+        assert_eq!(slam_value(1_000, up, 1_500_000).unwrap(), 3_000);
+    }
+
+    #[test]
+    fn bots_slam_a_card_they_hold() {
+        for byte in 0..=255u8 {
+            let (card, d) = bot_slam(byte, 3);
+            assert!(card < 3 && (d == dir::UP || d == dir::DOWN));
+        }
     }
 
     #[test]

@@ -1,0 +1,15 @@
+# For judges: three minutes
+
+1. **Practice (30 seconds).** Open https://menko-eight.vercel.app and press **Try it now**. Slam a card when asked. This runs in your browser with live oracle prices, so you learn the game before touching a chain.
+2. **Real battle (35 seconds).** Press **Play it on chain**. A devnet key is made and funded for you. No wallet needed.
+3. **Check it.** Under the table, **What just happened** links every transaction your browser sent, and **Check the draw yourself** recomputes each card from the VRF output.
+4. **Bring someone.** Play → **Invite people** → send the link.
+
+| You're looking for | Where |
+|---|---|
+| Creativity | The slam: one timed decision that makes a 0.03% price tick decide a pack battle |
+| Technical depth | [`lib.rs`](programs/menko/src/lib.rs): VRF callback bound to round and nonce, oracle reads on the rollup, a vault that never leaves Solana, a refund path for stalls |
+| What Solana makes possible | A full multiplayer battle with no pop-ups or fees in play, settled on Solana in under a minute |
+| Proof | [Every step of one battle, and the cheats that were blocked](README.md#proof-on-devnet) |
+
+Program: [`FpMg7neoTEQGmwXP4kYzgBMPUdGSCN23xqLM4DMr6314`](https://explorer.solana.com/address/FpMg7neoTEQGmwXP4kYzgBMPUdGSCN23xqLM4DMr6314?cluster=devnet)

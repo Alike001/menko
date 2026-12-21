@@ -33,7 +33,7 @@ export function Card({ item, price, slam, onSlam, state = "shown", size = "md" }
         <div className="card-top">
           <span className="card-rarity">{RARITY[item.rarity]}</span>
         </div>
-        <div className="card-sym">{a.symbol}</div>
+        <div className={`card-sym ${a.symbol.length > 4 ? "long" : ""}`}>{a.symbol}</div>
         <div className="card-qty">{fmtQty(item.qtyNano)}</div>
         <div className="card-val">{value === null ? "—" : fmtUsd(value)}</div>
         {slam && (

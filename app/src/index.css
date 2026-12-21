@@ -1341,3 +1341,7 @@ code {
   right: 0.3rem;
   font-size: 0.75rem;
 }
+.card.sm .card-sym.long {
+  font-size: 0.92rem;
+  letter-spacing: -0.02em;
+}

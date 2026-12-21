@@ -40,7 +40,7 @@ Also in the game: Crazy mode (lowest hand wins), 2v2, invite links, spectating, 
 | VRF, inside the rollup | Every card, and every bot's slam | `request_round`, `round_callback` |
 | Pricing Oracle | Slam and bell prices from 13 live feeds | `oracle.rs` |
 
-A battle against a bot took about 35 seconds from click to payout on the live site, and slams showed on screen in 0.5 to 0.9 seconds.
+In four test battles against a bot on the live site, click to payout took 35 to 49 seconds, and slams showed on screen in 0.5 to 2.1 seconds.
 
 ## Proof on devnet
 

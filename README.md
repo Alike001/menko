@@ -8,7 +8,7 @@
 
 Built for MagicBlock's Solana Blitz V11, "Play the Market". It runs on Solana **devnet** with free test SOL.
 
-**Contents:** [What it is](#what-it-is) · [Test every feature](#test-every-feature) · [If something goes wrong](#if-something-goes-wrong) · [Why](#why) · [How it works](#how-it-works) · [Proof](#proof-on-devnet) · [Safety](#safety) · [Run the code](#run-the-code)
+**Contents:** [What it is](#what-it-is) · [Test every feature](#test-every-feature) · [If something goes wrong](#if-something-goes-wrong) · [Why](#why) · [How it works](#how-it-works) · [Proof](#proof-on-devnet) · [Safety](#safety) · [Test it locally](#test-it-locally) · [License](#license)
 
 ## What it is
 
@@ -111,6 +111,7 @@ One feature can't be tested by hand: if MagicBlock's randomness or prices stop f
 | You see | Do this |
 |---|---|
 | "The test-SOL faucet is busy" | Wait a minute and try again. If you use a wallet, you can also get devnet SOL from [faucet.solana.com](https://faucet.solana.com) |
+| The same message, again and again | One internet connection gets 6 top-ups an hour, so many private windows can use them up. Keep playing in the same browser instead. Running locally? Check that `FUNDER_SECRET` is set, its wallet has SOL, and restart `npm run dev` |
 | Your wallet shows 0 SOL | It's probably on Mainnet. Switch it to Devnet |
 | Your wallet isn't in the list | Refresh after installing it. On a phone, open Menko inside the wallet app's browser |
 | You cancelled the approval | Nothing was sent. Press the button again |
@@ -199,29 +200,76 @@ The same script tries to cheat, and fails if any of these 9 attacks is accepted:
 
 **Limits.** Devnet only and not audited. The abandon path hasn't been exercised on a live stall. Practice mode draws cards in your browser and is labelled as such; only its prices are live.
 
-## Run the code
+## Test it locally
 
-You need Node 20 or newer. To rebuild the program you also need Rust and the Solana CLI.
+This runs the site on your computer. It uses the Menko program that is already on devnet, so you don't have to deploy anything.
 
-**The web app**, using the program already on devnet:
+**You need** [Node.js](https://nodejs.org) 22.12 or newer, and Git. No Solana tools.
+
+**1. Get the code**
 
 ```bash
-git clone https://github.com/Alike001/menko && cd menko/app
+git clone https://github.com/Alike001/menko
+cd menko/app
 npm install
-npm run dev        # http://localhost:5173
 ```
 
-Practice and wallet play work straight away. Guest play needs a faucet: set `FUNDER_SECRET` to the secret-key array of a devnet wallet that holds some test SOL. Never use a wallet with real funds.
+**2. Make a test wallet**
 
-**The program and its tests:**
+```bash
+npm run setup
+```
+
+This creates a new devnet wallet, writes it to `app/.env.local` and prints its address. It never touches your own wallet.
+
+**3. Give it free test SOL**
+
+Open [faucet.solana.com](https://faucet.solana.com), choose **Devnet**, paste the address and ask for 1 SOL. Run `npm run setup` again to see the balance. Each new guest gets 0.06 SOL from it, so 1 SOL is about 16 guests.
+
+**4. Start the site**
+
+```bash
+npm run dev
+```
+
+Open http://localhost:5173 and follow [Test every feature](#test-every-feature), using your local address instead of the live one. To scan the QR code with a phone on the same Wi-Fi, start with `npm run dev -- --host` and open the "Network" address it prints on your computer.
+
+In a hurry? Skip steps 2 and 3. Practice works without them, and so do battles with a wallet that already has devnet SOL.
+
+### Environment variables
+
+They go in `app/.env.local`. [`app/.env.example`](app/.env.example) lists them all. Restart `npm run dev` after a change.
+
+| Variable | Needed? | What it does | Default |
+|---|---|---|---|
+| `FUNDER_SECRET` | For guest play and **Get test SOL** | Secret key of the devnet wallet that hands out test SOL, as a list of 64 numbers. `npm run setup` fills it in | none |
+| `BASE_RPC` | No | Solana devnet address used by the faucet | `https://rpc.magicblock.app/devnet` |
+| `VITE_BASE_RPC` | No | Solana devnet address used by the browser. Visitors can see it, so don't put a private API key in it | `https://rpc.magicblock.app/devnet` |
+| `VITE_ER_RPC` | No | MagicBlock rollup the battle runs on | `https://devnet-eu.magicblock.app` |
+| `VITE_ER_VALIDATOR` | No | The validator behind that rollup. Change both together | `MEUGGrYPxKk17hCr7wpT6s8dtNokZj5U2L57vjYMS8e` |
+
+Never commit `.env.local` (git already ignores it), and never use a wallet that holds real money.
+
+### Run the automatic tests
+
+These play on devnet with the same test wallet, so do steps 2 and 3 first. It needs about 0.2 SOL.
+
+```bash
+cd ../scripts
+npm install
+KEYPAIR=../dev.keypair.json npx tsx e2e.ts eu      # a full battle plus 9 cheat attempts
+KEYPAIR=../dev.keypair.json npx tsx cancel.ts      # the refund path
+```
+
+`KEYPAIR` is the wallet file that pays. `BASE_RPC` works here too, and defaults to `https://api.devnet.solana.com`.
+
+### Work on the program
+
+This part needs [Rust and the Solana CLI](https://solana.com/docs/intro/installation). Run it from the repo's main folder.
 
 ```bash
 cargo test --manifest-path programs/menko/Cargo.toml --lib
 cargo build-sbf --arch v3 --manifest-path programs/menko/Cargo.toml   # devnet rejects v0 builds
-
-cd scripts && npm install
-KEYPAIR=~/wallet.json npx tsx e2e.ts eu      # a full battle plus 9 cheat attempts
-KEYPAIR=~/wallet.json npx tsx cancel.ts      # the refund path
 ```
 
 | Folder | What's in it |
@@ -230,3 +278,7 @@ KEYPAIR=~/wallet.json npx tsx cancel.ts      # the refund path
 | `app` | The web app and its MDX docs (`app/src/docs`) |
 | `scripts` | Devnet test runs |
 | `docs` | [What broke along the way](docs/SPIKE.md) and the [design notes](docs/DESIGN.md) |
+
+## License
+
+Menko is open source under the [MIT License](LICENSE). You can use, change and share the code, as long as you keep the copyright notice.

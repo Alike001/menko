@@ -12,3 +12,5 @@ scripts/node_modules
 *.keypair.json
 dist
 app/.vercel
+
+!.env.example

@@ -2,13 +2,16 @@ import mdx from "@mdx-js/rollup";
 import react from "@vitejs/plugin-react";
 import rehypeSlug from "rehype-slug";
 import remarkGfm from "remark-gfm";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 
 /** Serves /api/fund in `vite dev` with the same handler the deployed function uses. */
 function devFaucet(): Plugin {
   return {
     name: "menko-dev-faucet",
     configureServer(server) {
+      // Vite only gives VITE_ values to the browser. The faucet runs here, so it reads .env.local itself.
+      const env = loadEnv("development", server.config.root, "");
+      for (const k of ["FUNDER_SECRET", "BASE_RPC"]) if (env[k]) process.env[k] ??= env[k];
       server.middlewares.use("/api/fund", async (req, res) => {
         let body = "";
         req.on("data", (c) => (body += c));

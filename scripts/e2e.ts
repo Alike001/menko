@@ -15,7 +15,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const idl = JSON.parse(fs.readFileSync(path.join(here, "../target/idl/menko.json"), "utf8"));
+const idl = JSON.parse(fs.readFileSync(path.join(here, "../idl/menko.json"), "utf8"));
 
 const BASE_RPC = process.env.BASE_RPC ?? "https://api.devnet.solana.com";
 const REGION = (process.argv[2] ?? "as") as "as" | "eu" | "us";

@@ -1,4 +1,4 @@
-import { WalletReadyState } from "@solana/wallet-adapter-base";
+import { WalletReadyState, type WalletName } from "@solana/wallet-adapter-base";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useEffect, useRef, useState } from "react";
 import { explorerAccount } from "../lib/chain";
@@ -27,6 +27,9 @@ export function WalletDialog({ burner }: { burner: Burner }) {
   const [err, setErr] = useState("");
   /** The wallet hasn't answered for a while: usually it's locked and its window didn't open. */
   const [quiet, setQuiet] = useState(false);
+  /** The wallet said yes; now the page picks the connection up. */
+  const [yes, setYes] = useState(false);
+  const tries = useRef(0);
   const found = wallets.filter((w) => w.readyState === WalletReadyState.Installed || w.readyState === WalletReadyState.Loadable);
 
   useEffect(() => {
@@ -38,46 +41,58 @@ export function WalletDialog({ burner }: { burner: Burner }) {
     return () => window.removeEventListener(OPEN_EVENT, open);
   }, []);
 
-  // `select` takes effect on the next render, and some wallets then connect by themselves.
-  // Either way, once the picked wallet is connected the player goes to a game.
-  useEffect(() => {
-    if (!picked || wallet?.adapter.name !== picked) return;
-    if (connected) {
-      setPicked(null);
-      toGame();
-    } else if (!connecting) {
-      connect().catch((e) => {
+  // Ask the wallet inside the click itself. Browsers only let a wallet open its window in answer to a
+  // click, and going through the wallet library first would lose it. It also gets past a quiet reconnect
+  // from page load, which a locked wallet leaves hanging with no window at all.
+  const pick = (name: string) => {
+    const mine = ++tries.current;
+    const adapter = wallets.find((w) => w.adapter.name === name)?.adapter as { wallet?: { features?: Record<string, { connect?: () => Promise<unknown> }> } } | undefined;
+    const std = adapter?.wallet?.features?.["standard:connect"];
+    const answer = std?.connect ? std.connect() : Promise.resolve();
+    setErr("");
+    setQuiet(false);
+    setYes(false);
+    setPicked(name);
+    answer.then(
+      () => {
+        if (mine !== tries.current) return;
+        select(name as WalletName);
+        setYes(true);
+      },
+      (e) => {
+        if (mine !== tries.current) return;
         setPicked(null);
         setErr(
           /reject|denied|cancel|closed/i.test(`${e?.message} ${e?.error?.message}`)
-            ? `You closed ${picked}'s request. Press ${picked} to try again.`
-            : `${picked} didn't connect. Unlock it, then press ${picked} again.`,
+            ? `You closed ${name}'s request. Press ${name} to try again.`
+            : `${name} didn't connect. Unlock it, then press ${name} again.`,
         );
-      });
-    }
-  }, [picked, wallet, connected, connecting, connect]);
-
-  useEffect(() => {
-    setQuiet(false);
-    if (!picked) return;
-    const t = setTimeout(() => setQuiet(true), 6000);
-    return () => clearTimeout(t);
-  }, [picked]);
-
-  // The wallet library ignores a second connect while the first one hangs, so ask the wallet itself.
-  // Once it says yes, a reload picks the connection up without another prompt.
-  const askAgain = () => {
-    const w = wallets.find((x) => x.adapter.name === picked)?.adapter as { wallet?: { features?: Record<string, { connect?: () => Promise<unknown> }> } } | undefined;
-    const ask = w?.wallet?.features?.["standard:connect"]?.connect;
-    if (!ask) return window.location.reload();
-    ask().then(
-      () => {
-        toGame();
-        setTimeout(() => window.location.reload(), 600);
       },
-      () => setErr(`${picked} said no, or was closed. Try again, or pick another wallet.`),
     );
   };
+
+  // Once the wallet has said yes, the library connects without asking again, and the player goes to a game.
+  useEffect(() => {
+    if (!picked || !yes || wallet?.adapter.name !== picked) return;
+    if (connected) {
+      setPicked(null);
+      toGame();
+      return;
+    }
+    if (!connecting) connect().catch(() => {});
+    // Still stuck behind that old quiet request? A reload picks the connection up, with no second prompt.
+    const t = setTimeout(() => {
+      toGame();
+      window.location.reload();
+    }, 2500);
+    return () => clearTimeout(t);
+  }, [picked, yes, wallet, connected, connecting, connect]);
+
+  useEffect(() => {
+    if (!picked || yes) return setQuiet(false);
+    const t = setTimeout(() => setQuiet(true), 5000);
+    return () => clearTimeout(t);
+  }, [picked, yes]);
 
   const fund = async () => {
     setErr("");
@@ -131,16 +146,11 @@ export function WalletDialog({ burner }: { burner: Burner }) {
                 {found.map((w) => (
                   <li key={w.adapter.name}>
                     <button
-                      onClick={() => {
-                        setErr("");
-                        if (picked === w.adapter.name) return askAgain();
-                        select(w.adapter.name);
-                        setPicked(w.adapter.name);
-                      }}
+                      onClick={() => pick(w.adapter.name)}
                     >
                       <img src={w.adapter.icon} alt="" width={28} height={28} />
                       {w.adapter.name}
-                      <span>{connecting && wallet?.adapter.name === w.adapter.name ? "Check your wallet…" : "Connect"}</span>
+                      <span>{picked === w.adapter.name ? "Check your wallet…" : "Connect"}</span>
                     </button>
                   </li>
                 ))}
@@ -162,9 +172,9 @@ export function WalletDialog({ burner }: { burner: Burner }) {
         {quiet && picked && !isWallet && (
           <div className="wallet-wait" role="status">
             <p>
-              <b>{picked} hasn't answered yet.</b> Click its icon at the top of your browser, unlock it, and approve Menko there.
+              <b>Waiting for {picked}.</b> Unlock it and approve Menko in its window. No window? Click its icon at the top of your browser.
             </p>
-            <button className="btn sm" onClick={askAgain}>
+            <button className="btn sm" onClick={() => pick(picked)}>
               Ask {picked} again
             </button>
           </div>

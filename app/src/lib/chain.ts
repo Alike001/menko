@@ -156,14 +156,60 @@ export const mySeat = (b: Pick<BattleView, "seats" | "sessions" | "isBot" | "sea
 
 /** Sends a Solana transaction paid for by the player: silent as a guest, one approval with a wallet. */
 async function sendAsPlayer(ixs: TransactionInstruction[]): Promise<string> {
-  if (!owner) return baseProgram.provider.sendAndConfirm!(new Transaction().add(...ixs));
+  if (!owner) return sendAsGuest(ixs);
   const { blockhash, lastValidBlockHeight } = await base.getLatestBlockhash("confirmed");
   const tx = new Transaction({ feePayer: owner.publicKey, blockhash, lastValidBlockHeight }).add(...ixs);
   const signed = await owner.sign(tx);
-  const sig = await base.sendRawTransaction(signed.serialize());
-  const res = await base.confirmTransaction({ signature: sig, blockhash, lastValidBlockHeight }, "confirmed");
-  if (res.value.err) throw new Error(`Solana rejected it: ${JSON.stringify(res.value.err)}`);
-  return sig;
+  return land(signed.serialize(), 60_000);
+}
+
+const TIMED_OUT = "Solana timed out";
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Waits for a Solana transaction by asking for its status, so a dropped live connection can't leave us hanging. */
+async function landed(sig: string, ms: number, again?: () => void): Promise<string> {
+  const until = Date.now() + ms;
+  for (let i = 1; Date.now() < until; i++) {
+    const st = (await base.getSignatureStatuses([sig]).catch(() => null))?.value[0];
+    if (st?.err) throw new Error(`Solana refused it: ${JSON.stringify(st.err)}`);
+    if (st?.confirmationStatus === "confirmed" || st?.confirmationStatus === "finalized") return sig;
+    if (i % 5 === 0) again?.();
+    await wait(500);
+  }
+  throw new Error(TIMED_OUT);
+}
+
+/** Sends a signed transaction, and keeps re-sending the same one until Solana has it. */
+async function land(raw: Uint8Array, ms: number): Promise<string> {
+  const sig = await base.sendRawTransaction(raw);
+  return landed(sig, ms, () => void base.sendRawTransaction(raw, { skipPreflight: true }).catch(() => {}));
+}
+
+/**
+ * The browser key signs silently, so if Solana drops the transaction we can try once more by ourselves.
+ * Every instruction sent this way can only work once (a seat, a table, a payout), so a retry can't pay twice.
+ */
+async function sendAsGuest(ixs: TransactionInstruction[]): Promise<string> {
+  const once = async () => {
+    const { blockhash, lastValidBlockHeight } = await base.getLatestBlockhash("confirmed");
+    const tx = new Transaction({ feePayer: me.publicKey, blockhash, lastValidBlockHeight }).add(...ixs);
+    tx.sign(me);
+    return { raw: tx.serialize(), sig: bs58.encode(tx.signature!) };
+  };
+  const first = await once();
+  try {
+    return await land(first.raw, 25_000);
+  } catch (e) {
+    if (!/timed? ?out|failed to fetch|aborted/i.test((e as Error).message)) throw e;
+  }
+  try {
+    return await land((await once()).raw, 40_000);
+  } catch (e) {
+    // The second try also fails if the first one got through after all.
+    return landed(first.sig, 1_500).catch(() => {
+      throw e;
+    });
+  }
 }
 
 /** Names the browser key as the seat's session key, with a little SOL for its fees if it has none. */
@@ -215,7 +261,7 @@ export async function fundPlayer(who: PublicKey): Promise<"ok" | "faucet-down"> 
     });
     if (r.ok) {
       const { signature } = await r.json();
-      if (signature) await base.confirmTransaction(signature, "confirmed");
+      if (signature) await landed(signature, 40_000);
       return "ok";
     }
   } catch {
@@ -223,7 +269,7 @@ export async function fundPlayer(who: PublicKey): Promise<"ok" | "faucet-down"> 
   }
   try {
     const sig = await base.requestAirdrop(who, LAMPORTS_PER_SOL / 2);
-    await base.confirmTransaction(sig, "confirmed");
+    await landed(sig, 40_000);
     return "ok";
   } catch {
     return "faucet-down";
@@ -599,11 +645,34 @@ export async function cancelOrRefund(b: BattleView): Promise<Sent> {
     .accountsPartial({ caller: byWallet ? owner!.publicKey : me.publicKey, battle, vault: vaultOf(battle), creator: new PublicKey(b.creator) })
     .remainingAccounts(seatMetas(b))
     .instruction();
-  const sig = byWallet ? await sendAsPlayer([ix]) : await baseProgram.provider.sendAndConfirm!(new Transaction().add(ix));
+  const sig = byWallet ? await sendAsPlayer([ix]) : await sendAsGuest([ix]);
   return { sig, layer: "solana" };
 }
 export const canFill = (b: BattleView) => b.status === STATUS.OPEN && b.creator === player().toBase58();
 export const canCancel = (b: BattleView) => b.status === STATUS.OPEN && isMine(b.creator);
+/** Nobody came. The program lets anyone close a table after ten minutes; the page waits an hour before offering it. */
+export const isStale = (b: BattleView) => b.status === STATUS.OPEN && chainNow() - b.createdAt > 3600;
+
+/**
+ * True when `next` is an earlier moment of the battle than `now`. While a battle moves between Solana and
+ * the rollup, one of them still has an old copy, and showing it would make the page jump back.
+ */
+export function isEarlier(next: BattleView, now: BattleView): boolean {
+  const S = STATUS;
+  const place = (b: BattleView) => (b.layer === "solana") === (b.status === S.DONE || b.status === S.VOID || b.status === S.OPEN);
+  const at = (b: BattleView) => [
+    b.status === S.VOID ? S.DONE : b.status === S.CANCELLED ? S.PAID : b.status,
+    b.joined,
+    b.round,
+    b.slams.filter((s) => s.dir !== 0).length,
+    place(b) ? 1 : 0,
+    b.lastProgressAt,
+    b.reactionSeq,
+  ];
+  const [a, z] = [at(next), at(now)];
+  const i = a.findIndex((v, k) => v !== z[k]);
+  return i >= 0 && a[i] < z[i];
+}
 
 const seatMetas = (b: BattleView): AccountMeta[] =>
   b.seats.slice(0, b.seatCount).map((s) => ({ pubkey: new PublicKey(s), isSigner: false, isWritable: true }));
@@ -653,7 +722,7 @@ export async function runStep(step: Step, b: BattleView): Promise<Sent> {
   switch (step) {
     case "delegate": {
       const ix = await delegateIx(battle, new PublicKey(b.creator), new BN(b.seed), b.sealed);
-      const sig = await baseProgram.provider.sendAndConfirm!(new Transaction().add(ix));
+      const sig = await sendAsGuest([ix]);
       return { sig, layer: "solana" };
     }
     case "request_round": {
@@ -692,12 +761,12 @@ export async function runStep(step: Step, b: BattleView): Promise<Sent> {
       return toRollup(b, tx, true);
     }
     case "payout": {
-      const sig = await baseProgram.methods
+      const ix = await baseProgram.methods
         .payout()
         .accountsPartial({ caller: me.publicKey, battle, vault: vaultOf(battle), creator: new PublicKey(b.creator) })
         .remainingAccounts(seatMetas(b))
-        .rpc();
-      return { sig, layer: "solana" };
+        .instruction();
+      return { sig: await sendAsGuest([ix]), layer: "solana" };
     }
     case "refund":
       return cancelOrRefund(b);

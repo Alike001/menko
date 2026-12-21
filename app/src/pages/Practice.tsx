@@ -156,6 +156,12 @@ export function Practice({ burner }: { burner: Burner }) {
 
   return (
     <main className="page battle">
+      <div className="back-row">
+        <a className="back" href="#/play">
+          <span aria-hidden>←</span> All games
+        </a>
+        {!done && <a href="#/play">Skip practice, play a real battle</a>}
+      </div>
       <div className="eyebrow">Practice · nothing on chain · real live prices</div>
       <div className={`coach ${market && !slammed ? "urgent" : ""}`} aria-live="polite">
         <span className="coach-step">{step}/4</span>

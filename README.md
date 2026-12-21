@@ -51,7 +51,7 @@ Follow this from top to bottom and you will have seen everything. Parts A to C n
 | # | Do this | You should see |
 |---|---|---|
 | 1 | Open the [home page](https://menko-eight.vercel.app) and press **Slam it up** or **Slam it down** | The card's value moves with the live price for 10 seconds, then the result |
-| 2 | Press **Play now** and open the packs | A practice battle against a bot |
+| 2 | Press **Practice first** and open the packs | A practice battle against a bot |
 | 3 | When the clock starts, press **Up** or **Down** under one of your cards | The card tilts and shows its multiplier, such as ×1.40 |
 | 4 | Wait for the bell | The winner, **Why?** (what your cards and your slam each added), and a yellow box with the slam that would have been best |
 
@@ -59,7 +59,7 @@ Follow this from top to bottom and you will have seen everything. Parts A to C n
 
 | # | Do this | You should see |
 |---|---|---|
-| 5 | Open [Play](https://menko-eight.vercel.app/#/play). Leave **Classic**, **Market Mix**, **Me against bots** and **Guest** selected, and press **Start the battle** | A test key is made and funded for you, then the table opens. No wallet pops up, because you're a guest |
+| 5 | Press **Play now** on the home page, or open [Play](https://menko-eight.vercel.app/#/play). Leave **Classic**, **Market Mix**, **Me against bots** and **Guest** selected, and press **Start the battle** | A test key is made and funded for you, then the table opens. No wallet pops up, because you're a guest |
 | 6 | Watch the three rounds | One card for you and one for the bot each round, drawn by MagicBlock VRF |
 | 7 | Read the line under the title, then slam a card | It says how much you're winning or losing by, and what a right or wrong call does. After the slam: what each 0.01% price move does to your card. The bot shows only **slam sealed** |
 | 8 | Before the bell, press the four buttons under **While you wait, try to cheat** | Each says **Blocked**. "Peek at the slams" asks the private rollup for the sealed box and gets nothing; the other three show the program's answer |
@@ -88,7 +88,7 @@ Follow this from top to bottom and you will have seen everything. Parts A to C n
 | 17 | On a phone or in a private window, open Play, type the code under **Got a friend's code?** and press **Join**. Then tap **Take this seat** | You're both at the table. The second player needs no wallet either. The link and the QR code work too |
 | 18 | One seat is still empty, so press **Fill empty seats with bots** on the first screen. Then slam on both screens | The battle starts, and both screens show the same cards. Each of you sees only your own slam. At the bell, both screens show every slam and the same winner |
 | 19 | Open the link in a third window without sitting down | You can watch the battle live |
-| 20 | Open another table and press **Close the table and refund** | "Cancelled", and the entry goes back to you |
+| 20 | Open another table and press **Close the table and refund**. Or go back to Play: your own table is first under **Open seats**, with **Close and refund** next to it | The table closes and the entry goes back to you. A table nobody joined for an hour gets the same button for everyone, and the refund still goes to its players |
 
 ![An open table with its code, invite link and QR code](docs/img/invite.png)
 
@@ -100,7 +100,7 @@ Follow this from top to bottom and you will have seen everything. Parts A to C n
 | 22 | In Play, under **Play as**, choose **My wallet** and pick Phantom, Solflare, Backpack or another Solana wallet. **Connect wallet** at the top does the same | Your wallet's name and balance under **Play as** |
 | 23 | No test SOL? Click your address, then **Get test SOL** | Your balance goes up |
 | 24 | Press **Start the battle** and approve it | Your wallet opens **once**. After that you slam with no pop-ups |
-| 25 | Win | The pot goes to your wallet, not to the browser's key |
+| 25 | Win | The program sends the pot straight to your wallet. There is nothing to claim: the result says "0.02 SOL is now in your Phantom", with a link to check |
 | 26 | Under **Play as**, choose **Guest** | You're a guest again |
 
 ### F. The other modes
@@ -125,7 +125,8 @@ One feature can't be tested by hand: if a battle stops moving for three minutes,
 | "The test-SOL faucet is busy" | Wait a minute and try again. If you use a wallet, you can also get devnet SOL from [faucet.solana.com](https://faucet.solana.com) |
 | The same message, again and again | One internet connection gets 6 top-ups an hour, so many private windows can use them up. Keep playing in the same browser instead. Running locally? Check that `FUNDER_SECRET` is set, its wallet has SOL, and restart `npm run dev` |
 | Your wallet shows 0 SOL | It's probably on Mainnet. Switch it to Devnet |
-| "Phantom hasn't answered yet" | Phantom is locked or its window didn't open. Click its icon at the top of your browser, unlock it, then press **Ask Phantom again** |
+| "Waiting for Phantom" | Unlock it and approve Menko in its window. No window? Click its icon at the top of your browser, or press **Ask Phantom again** |
+| "We couldn't reach Solana's test network" | Check your internet and try again. As a guest, Menko has already tried twice for you |
 | Your wallet isn't in the list | Refresh after installing it. On a phone, open Menko inside the wallet app's browser |
 | You cancelled the approval | Nothing was sent. Press the button again |
 | You missed the 20-second slam | The battle still finishes. Your cards count at their normal value |

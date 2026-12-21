@@ -79,11 +79,6 @@
   margin: 0.9rem 0 0;
   max-width: 34rem;
 }
-.hero-err {
-  background: var(--ink);
-  padding: 0.6rem 0.9rem;
-  border-radius: 8px;
-}
 .btn.cream {
   background: var(--cream);
   color: var(--ink);
@@ -1320,6 +1315,14 @@
     flex-basis: 100%;
   }
 }
+.prize {
+  display: block;
+  margin-top: 0.35rem;
+  color: #a9e3bf;
+}
+.prize a {
+  color: inherit;
+}
 .bot-note {
   display: block;
   margin-top: 0.25rem;
@@ -1795,5 +1798,36 @@
 @media (max-width: 760px) {
   .secret {
     grid-template-columns: 1fr;
+  }
+}
+
+.back-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1rem;
+}
+.open-row {
+  border-bottom: 1px dashed var(--rule);
+}
+.open-row .brow {
+  border-bottom: 0;
+}
+.open-row p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.8rem;
+  margin: 0 0.2rem 0.7rem;
+}
+.battle .reactions {
+  margin-top: 1.2rem;
+}
+@media (max-width: 640px) {
+  /* Room for two lines, so a longer sentence doesn't push the page down. */
+  .phase-sub {
+    min-height: 3.2em;
   }
 }

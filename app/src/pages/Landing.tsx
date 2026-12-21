@@ -4,11 +4,9 @@ import { Card } from "../components/Card";
 import { HeroSlam } from "../components/HeroSlam";
 import { Table } from "../components/Table";
 import { openWallet } from "../components/WalletDialog";
-import { ASSETS, HOUSE_PACKS, toUsd } from "../lib/assets";
+import { ASSETS, toUsd } from "../lib/assets";
 import { PROGRAM_ID, explorerAccount, fetchBattle, listBattles, type BattleView, type Item, type Quote } from "../lib/chain";
-import { sayError } from "../lib/errors";
 import { go, useQuotes, type Burner } from "../lib/hooks";
-import { startBattle } from "./Play";
 
 const ALL = ASSETS.map((_, i) => i);
 const fmtPrice = (v: number) => (v >= 100 ? v.toFixed(0) : v >= 1 ? v.toFixed(2) : v >= 0.01 ? v.toFixed(4) : v.toPrecision(3));
@@ -84,22 +82,8 @@ const FAQ: [string, string][] = [
 ];
 
 export function Landing({ burner }: { burner: Burner }) {
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
   const quotes = useQuotes(ALL, 600);
   const { b, live, settled } = useShowcase();
-  const quick = async () => {
-    setErr("");
-    setBusy(true);
-    try {
-      const opts = { pack: HOUSE_PACKS[0].address, seats: 2, rounds: 3, crazy: false, teams: false, bots: 1 };
-      go(`/b/${await startBattle(burner, opts, 10_000_000)}`);
-    } catch (e) {
-      setErr(sayError(e));
-    } finally {
-      setBusy(false);
-    }
-  };
   const raw = (a: number) => quotes[a]?.raw;
   const demo = (dir: number, a: number) => ({ card: 0, dir, price: (raw(a) ?? 1) * (dir === 1 ? 0.99962 : 1.0004) });
 
@@ -118,19 +102,14 @@ export function Landing({ burner }: { burner: Burner }) {
               You and a rival open the same pack. Every card is real crypto at its live price. Pick one, call it up or down, and the biggest hand takes the pot.
             </p>
             <div className="hero-btns">
-              <a className="btn cream big" href="#/practice">
+              <a className="btn cream big" href="#/play">
                 Play now
               </a>
-              <button className="btn line big" onClick={quick} disabled={busy}>
-                {busy ? "Setting the table…" : "Play a real battle"}
-              </button>
+              <a className="btn line big" href="#/practice">
+                Practice first
+              </a>
             </div>
-            <p className="hero-note">Both are free and need no wallet. "Play now" is a 30-second practice round.</p>
-            {err && (
-              <p className="hero-err" role="alert">
-                {err}
-              </p>
-            )}
+            <p className="hero-note">Free, and no wallet needed. New here? Practice takes 30 seconds.</p>
           </div>
           <HeroSlam quotes={quotes} />
         </div>
@@ -271,11 +250,11 @@ export function Landing({ burner }: { burner: Burner }) {
             <p>Runs in your browser with live prices. Nothing goes on chain.</p>
             <span className="way-go">Start in one tap</span>
           </a>
-          <button className="way main" onClick={quick} disabled={busy}>
+          <a href="#/play" className="way main">
             <h3>Guest</h3>
             <p>A real on-chain battle. We make a test key in your browser and fill it with free test SOL.</p>
-            <span className="way-go">{busy ? "Setting the table…" : "Play a real battle"}</span>
-          </button>
+            <span className="way-go">Choose a game</span>
+          </a>
           <button className="way" onClick={() => (burner.kind === "wallet" ? go("/play") : openWallet())}>
             <h3>Your wallet</h3>
             <p>Phantom, Solflare, Backpack and others. Approve once when you sit down; winnings land in your wallet.</p>
@@ -376,7 +355,7 @@ export function Landing({ burner }: { burner: Burner }) {
         <div className="wrap">
           <h2 className="mega">Your move.</h2>
           <div className="hero-btns">
-            <a className="btn cream big" href="#/practice">
+            <a className="btn cream big" href="#/play">
               Play now
             </a>
             <a className="btn line big" href="#/docs">

@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ASSETS, HOUSE_PACKS, RARITY, cardUsd, fmtQty, fmtUsd } from "../lib/assets";
-import { createBattle, fetchPack, listBattles, type BattleView, type PackView } from "../lib/chain";
+import { canCancel, cancelOrRefund, createBattle, fetchPack, isStale, listBattles, type BattleView, type PackView } from "../lib/chain";
 import { slamFactor } from "../lib/assets";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { openWallet } from "../components/WalletDialog";
@@ -124,7 +124,7 @@ function BattleRow({ b, packs, action }: { b: BattleView; packs: PackView[]; act
     <a className="brow" href={`#/b/${b.address}${action === "Replay" ? "/replay" : ""}`}>
       <span className="brow-pack">
         {pack?.name ?? "Pack"}
-        {action === "Join" && <code>{tableCode(b.address)}</code>}
+        {(action === "Join" || action === "Open") && <code>{tableCode(b.address)}</code>}
       </span>
       <span className="muted">
         {b.joined}/{b.seatCount} players · {b.rounds} cards{b.mode === 1 ? " · Crazy" : ""}
@@ -133,6 +133,39 @@ function BattleRow({ b, packs, action }: { b: BattleView; packs: PackView[]; act
       <span className="brow-pot">{(b.entryLamports * b.seatCount) / 1e9} SOL</span>
       <span className="brow-go">{action} →</span>
     </a>
+  );
+}
+
+/** An open table. Its owner can close it any time; one that nobody came to can be closed by anyone. */
+function OpenRow({ b, packs, burner, onClosed }: { b: BattleView; packs: PackView[]; burner: Burner; onClosed: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const mine = canCancel(b);
+  const close = async () => {
+    setErr("");
+    setBusy(true);
+    try {
+      if ((burner.keySol ?? 0) < 0.0001 && burner.kind === "guest") await burner.fund();
+      await cancelOrRefund(b);
+      burner.refresh();
+      onClosed();
+    } catch (e) {
+      setErr(sayError(e));
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="open-row">
+      <BattleRow b={b} packs={packs} action={mine ? "Open" : "Join"} />
+      {(mine || isStale(b)) && (
+        <p className="small">
+          {err ? <span className="err">{err}</span> : mine ? "Your table." : "Nobody came. Entries go back to their players."}{" "}
+          <button className="btn ghost sm" onClick={close} disabled={busy}>
+            {busy ? "Closing…" : "Close and refund"}
+          </button>
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -211,16 +244,14 @@ export function Play({ burner, code }: { burner: Burner; code?: string }) {
   const [err, setErr] = useState("");
   const [lists, setLists] = useState<{ open: BattleView[]; live: BattleView[]; done: BattleView[] } | null>(null);
 
+  const load = useCallback(() => void (!document.hidden && listBattles().then(setLists).catch(() => {})), []);
   useEffect(() => {
-    let alive = true;
-    const load = () => !document.hidden && listBattles().then((l) => alive && setLists(l)).catch(() => {});
     load();
     const t = setInterval(load, 8000);
-    return () => {
-      alive = false;
-      clearInterval(t);
-    };
-  }, []);
+    return () => clearInterval(t);
+  }, [load]);
+  // A message about the wallet makes no sense once you've switched to guest, or the other way round.
+  useEffect(() => setErr(""), [burner.kind]);
 
   const chosen = packs.find((p) => p.address === pack);
   const seats = mode === "teams" ? 4 : seatsPicked;
@@ -377,7 +408,18 @@ export function Play({ burner, code }: { burner: Burner; code?: string }) {
         <section>
           <h2 className="h3">Open seats</h2>
           {lists?.open.length ? (
-            lists.open.slice(0, 8).map((b) => <BattleRow key={b.address} b={b} packs={packs} action="Join" />)
+            [...lists.open]
+              .sort((x, y) => +canCancel(y) - +canCancel(x))
+              .slice(0, 8)
+              .map((b) => (
+                <OpenRow
+                  key={b.address}
+                  b={b}
+                  packs={packs}
+                  burner={burner}
+                  onClosed={() => setLists((l) => l && { ...l, open: l.open.filter((o) => o.address !== b.address) })}
+                />
+              ))
           ) : (
             <p className="muted small">{lists ? "No open tables. Open one and share its code." : "Looking…"}</p>
           )}

@@ -28,6 +28,7 @@ import { BestSlamNote, CheatPanel, Confetti, Invite } from "../components/Extras
 import { startBattle } from "./Play";
 import { Table, leaders, seatName, seatValues } from "../components/Table";
 
+const fmtSol = (v: number) => String(Number(v.toFixed(4)));
 const EMOJI = ["🔥", "😱", "😂", "👏", "💎", "🪦"];
 
 function phase(b: BattleView, nowSec: number, canSlam: boolean): { title: string; sub: string; clock?: number } {
@@ -58,7 +59,7 @@ function phase(b: BattleView, nowSec: number, canSlam: boolean): { title: string
     };
   }
   if (b.status === S.DONE) return { title: "Bell!", sub: "Committing the result back to Solana…" };
-  if (b.status === S.PAID) return { title: "Paid out", sub: `The program sent the ${pot} SOL pot straight from the vault` };
+  if (b.status === S.PAID) return { title: "Paid out", sub: `The ${pot} SOL pot has been sent out` };
   if (b.status === S.VOID) return { title: "Voided", sub: "The battle stalled; every entry is being refunded" };
   return { title: "Cancelled", sub: "Every entry was refunded" };
 }
@@ -224,6 +225,8 @@ export function BattlePage({ address, replay: autoReplay, burner }: { address: s
 
   const final = b.status === STATUS.DONE || b.status === STATUS.PAID;
   const drawn = b.round;
+  // The program pays the owner of each winning seat directly. A bot's share goes to whoever paid for it.
+  const prize = final && mine && winners.length ? (pot * winners.filter((w) => b.seats[w] === b.seats[mySeat]).length) / winners.length : 0;
   const clock = re.playing ? re.left : ph.clock;
 
   return (
@@ -276,6 +279,14 @@ export function BattlePage({ address, replay: autoReplay, burner }: { address: s
                 : "A bot's winnings go to the player who paid for its seat."}
             </small>
           )}
+          {prize > 0 && (
+            <small className="prize" role="status">
+              {b.status === STATUS.PAID ? "✓" : "…"} {fmtSol(prize)} SOL {b.status === STATUS.PAID ? "is now in" : "is on its way to"} your {burner.kind === "wallet" ? (burner.walletName ?? "wallet") : "guest wallet"}{" "}
+              <a href={explorerAccount(b.seats[mySeat])} target="_blank" rel="noreferrer">
+                {b.seats[mySeat].slice(0, 4)}…{b.seats[mySeat].slice(-4)} ↗
+              </a>
+            </small>
+          )}
         </div>
       )}
 
@@ -319,16 +330,16 @@ export function BattlePage({ address, replay: autoReplay, burner }: { address: s
         </p>
       )}
 
+      {b.layer === "er" && !final && (
+        <div className="reactions" role="group" aria-label="React">
+          {EMOJI.map((e, i) => (
+            <button key={e} onClick={() => sendReaction(i)} disabled={!funded} title="Reactions are free: they live in the rollup">
+              {e}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="battle-actions">
-        {b.layer === "er" && (
-          <div className="reactions" role="group" aria-label="React">
-            {EMOJI.map((e, i) => (
-              <button key={e} onClick={() => sendReaction(i)} disabled={!funded} title="Reactions are free: they live in the rollup">
-                {e}
-              </button>
-            ))}
-          </div>
-        )}
         {final && (
           <>
             {mine && (
@@ -336,11 +347,10 @@ export function BattlePage({ address, replay: autoReplay, burner }: { address: s
                 {onlyBots ? "Rematch" : "New table, same rules"}
               </button>
             )}
-            {re.canPlay && (
-              <button className={mine ? "btn ghost" : "btn"} onClick={re.playing ? re.stop : re.play}>
-                {re.playing ? "Skip to the result" : "Watch the replay"}
-              </button>
-            )}
+            {/* Always here, so the row doesn't move when the payout lands a few seconds later. */}
+            <button className={mine ? "btn ghost" : "btn"} onClick={re.playing ? re.stop : re.play} disabled={!re.canPlay}>
+              {re.playing ? "Skip to the result" : "Watch the replay"}
+            </button>
             <a className="btn ghost" href="#/play">
               {mine ? "Choose another game" : "Play your own"}
             </a>

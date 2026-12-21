@@ -7,6 +7,7 @@ import {
   fetchBattle,
   fetchQuotes,
   fundPlayer,
+  isEarlier,
   me,
   nextStep,
   runStep,
@@ -18,6 +19,7 @@ import {
   type Sent,
   type Step,
 } from "./chain";
+import { WalletSaidNo } from "./errors";
 
 /** Hash router: #/, #/play, #/practice, #/b/<address>, #/docs/<page> */
 export function useRoute(): string[] {
@@ -110,9 +112,7 @@ export function useBurner(): Burner {
   // Set during render, so the first click after connecting already uses the wallet.
   useMemo(() => {
     if (!publicKey || !signTransaction) return setOwner(null);
-    setOwner({
-      publicKey,
-      sign: async (tx) => {
+    const sign = async (tx: Transaction) => {
         // Wallet Standard lets us name the network, so the wallet previews against devnet.
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const std = (wallet?.adapter as any)?.wallet;
@@ -126,7 +126,13 @@ export function useBurner(): Burner {
           return Transaction.from(out.signedTransaction);
         }
         return signTransaction(tx);
-      },
+    };
+    setOwner({
+      publicKey,
+      sign: (tx) =>
+        sign(tx).catch((e) => {
+          throw /reject|denied|cancel|declin|closed/i.test(`${e?.message} ${e?.error?.message}`) ? new WalletSaidNo(e.message) : e;
+        }),
     });
   }, [key, signTransaction, wallet]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -185,19 +191,23 @@ export function useBattle(address: string, drive: boolean) {
 
   const note = useCallback((text: string, sent?: Sent) => setLog((l) => [{ at: Date.now(), text, sent }, ...l].slice(0, 40)), []);
 
+  // Never step back to an older copy of the battle.
+  const take = useCallback((b: BattleView) => setBattle((old) => (old && isEarlier(b, old) ? old : b)), []);
+
   const refresh = useCallback(async () => {
     try {
       const b = await fetchBattle(address);
       if (!b) {
-        setMissing(true);
+        // Between Solana and the rollup it can be unreadable for a moment.
+        if (!battleRef.current) setMissing(true);
         return;
       }
       setMissing(false);
-      setBattle((old) => (old && old.layer === "er" && b.layer === "er" && old.round > b.round ? old : b));
+      take(b);
     } catch {
       /* keep last */
     }
-  }, [address]);
+  }, [address, take]);
 
   // Poll (fallback) + rollup websocket (fast path).
   useEffect(() => {
@@ -206,7 +216,7 @@ export function useBattle(address: string, drive: boolean) {
     return () => clearInterval(t);
   }, [address, refresh]);
   const sealed = battle?.sealed;
-  useEffect(() => (sealed === undefined ? undefined : watchEr(address, sealed, (b) => setBattle(b))), [address, sealed]);
+  useEffect(() => (sealed === undefined ? undefined : watchEr(address, sealed, take)), [address, sealed, take]);
 
   // Driver.
   useEffect(() => {

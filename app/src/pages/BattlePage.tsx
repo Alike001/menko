@@ -255,7 +255,7 @@ export function BattlePage({ address, replay: autoReplay, burner }: { address: s
         <div className="pot">
           <span>Pot</span>
           <b>{pot} SOL</b>
-          <small>{b.layer === "er" ? (b.sealed ? "Slams are sealed" : "Playing on the rollup") : "On Solana"}</small>
+          <small>{b.status === STATUS.CANCELLED || b.status === STATUS.VOID ? "Refunded" : b.layer === "er" ? (b.sealed ? "Slams are sealed" : "Playing on the rollup") : "On Solana"}</small>
         </div>
       </div>
 
@@ -306,6 +306,22 @@ export function BattlePage({ address, replay: autoReplay, burner }: { address: s
           </div>
         </Invite>
       )}
+      {b.status === STATUS.CANCELLED ? (
+        <div className="cancelled-note">
+          <p>
+            <b>This table closed before the cards were dealt.</b> {b.joined === 1 ? "Only one player sat down, and their" : `All ${b.joined} players got their`}{" "}
+            {b.entryLamports / 1e9} SOL entry {b.joined === 1 ? "went back to them" : "back"}. No pot was played for.
+          </p>
+          <div>
+            <a className="btn" href="#/play">
+              Start a new battle
+            </a>
+            <a className="btn ghost" href={explorerAccount(b.address)} target="_blank" rel="noreferrer">
+              See the refund on Solana ↗
+            </a>
+          </div>
+        </div>
+      ) : (
       <div className="table-wrap">
         <Table b={re.view ?? b} quotes={re.quotes ?? quotes} onJoin={b.status === STATUS.OPEN && !mine ? join : undefined} onSlam={canSlam && !busy ? doSlam : undefined} />
         <div className="floaters" aria-hidden>
@@ -316,6 +332,7 @@ export function BattlePage({ address, replay: autoReplay, burner }: { address: s
           ))}
         </div>
       </div>
+      )}
 
       {mine && b.status === STATUS.MARKET && b.slams[mySeat].dir !== 0 && now < b.bellAt - 1 && <CheatPanel b={b} seat={mySeat} />}
       {final && !re.playing && <Why b={b} />}
@@ -370,7 +387,7 @@ export function BattlePage({ address, replay: autoReplay, burner }: { address: s
         )}
         {busy && <span className="muted">{busy}</span>}
         {err && <span className="err">{err}</span>}
-        {!funded && b.status !== STATUS.PAID && (
+        {!funded && b.status !== STATUS.PAID && b.status !== STATUS.CANCELLED && (
           <button className="btn ghost" onClick={() => burner.fund()} disabled={burner.funding}>
             {burner.funding ? "Getting devnet SOL…" : b.status === STATUS.DONE ? "Pay out the winner (free)" : "Get free test SOL to join in"}
           </button>
@@ -402,6 +419,7 @@ export function BattlePage({ address, replay: autoReplay, burner }: { address: s
           </p>
         </section>
 
+        {b.status !== STATUS.CANCELLED && (
         <section className="panel">
           <h2 className="h3">Check the draw yourself</h2>
           {drawn === 0 ? (
@@ -432,6 +450,7 @@ export function BattlePage({ address, replay: autoReplay, burner }: { address: s
             </div>
           )}
         </section>
+        )}
 
         {pack && (
           <section className="panel">

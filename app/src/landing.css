@@ -140,9 +140,10 @@
 .fan-card.off1 {
   transform: translateX(7.4rem) translateY(1.4rem) rotate(12deg) scale(0.84);
 }
-.fan:not(.locked) .fan-card:not(.off0):hover {
-  z-index: 1;
-  transform: translateX(var(--dx, 0)) translateY(0.4rem) scale(0.88);
+.fan:not(.locked) .fan-card:not(.off0):hover,
+.fan:not(.locked) .fan-card:not(.off0):focus-visible {
+  z-index: 3;
+  transform: translateX(var(--dx, 0)) translateY(-0.2rem) rotate(0deg) scale(0.97);
 }
 .fan-card.off-1 {
   --dx: -7.8rem;
@@ -1837,4 +1838,52 @@
   border-left: 4px solid var(--red);
   background: var(--paper-2);
   font-size: 0.9rem;
+}
+.cancelled-note {
+  margin: 0.5rem 0 1.5rem;
+  padding: 1.2rem 1.3rem;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  background: var(--paper-2);
+}
+.cancelled-note p {
+  margin: 0 0 0.9rem;
+}
+.cancelled-note div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.history {
+  margin: 2rem 0 0;
+}
+.history ol {
+  list-style: none;
+  margin: 0.4rem 0 0;
+  padding: 0;
+}
+.history li a {
+  display: grid;
+  grid-template-columns: 7.5rem 1fr auto auto;
+  gap: 0.2rem 0.9rem;
+  align-items: baseline;
+  padding: 0.6rem 0.2rem;
+  border-bottom: 1px dashed var(--rule);
+  color: var(--ink);
+  text-decoration: none;
+}
+.history li a:hover {
+  background: var(--paper-2);
+}
+.history .won {
+  color: var(--green, #1f7a4a);
+  font-weight: 700;
+}
+.history .got {
+  font-family: var(--mono);
+}
+@media (max-width: 640px) {
+  .history li a {
+    grid-template-columns: 1fr auto;
+  }
 }

@@ -50,7 +50,7 @@ Follow this from top to bottom and you will have seen everything. Parts A to C n
 
 | # | Do this | You should see |
 |---|---|---|
-| 1 | Open the [home page](https://menko-eight.vercel.app) and press **Slam it up** or **Slam it down** | The card's value moves with the live price for 10 seconds, then the result |
+| 1 | Open the [home page](https://menko-eight.vercel.app). Point at a side card to bring it forward, then press **Slam it up** or **Slam it down** | The card's value moves with the live price for 10 seconds, then the result |
 | 2 | Press **Practice first** and open the packs | A practice battle against a bot |
 | 3 | When the clock starts, press **Up** or **Down** under one of your cards | The card tilts and shows its multiplier, such as ×1.40 |
 | 4 | Wait for the bell | The winner, **Why?** (what your cards and your slam each added), and a yellow box with the slam that would have been best |
@@ -111,7 +111,7 @@ Follow this from top to bottom and you will have seen everything. Parts A to C n
 | 28 | Choose 3 or 4 players, or 5 cards each | A bigger table or longer hands |
 | 29 | Pick **2 v 2** | Four players in two teams. Each pair adds its hands together, and the winning pair splits the pot |
 | 30 | Try the **Meme Pack** and **Blue Chips** | Different coins, with their odds shown on the card |
-| 31 | Scroll down in Play | Battles being played, open seats, finished battles to replay, and the leaderboard |
+| 31 | Scroll down in Play | Battles being played, open seats (yours first, with **Close and refund**), finished battles to replay, **Your battles** with what each one paid you, and the leaderboard |
 | 32 | Open [Docs → The slam](https://menko-eight.vercel.app/#/docs/slam) and drag the slider | How a small price move becomes a big swing |
 | 33 | Press the speaker at the top | Sound on or off |
 | 34 | Open the site on a phone | Everything works there too, with all your slam buttons on one screen |
@@ -176,6 +176,10 @@ Session keys are our own, inside the program (`set_session`): your wallet approv
 ## Proof on devnet
 
 Program: [`FpMg7neoTEQGmwXP4kYzgBMPUdGSCN23xqLM4DMr6314`](https://explorer.solana.com/address/FpMg7neoTEQGmwXP4kYzgBMPUdGSCN23xqLM4DMr6314?cluster=devnet)
+
+**Every battle so far, with its links: [docs/BATTLES.md](docs/BATTLES.md).** 90 battles, 72 paid out, 37 of them sealed. Each row links the battle, the transaction that opened it and the one that paid or refunded it. `npx tsx scripts/ledger.ts` writes a fresh list; it only reads.
+
+Below, two battles step by step: one sealed, one in the open.
 
 ### A sealed battle, with spies
 
@@ -312,6 +316,7 @@ KEYPAIR=../dev.keypair.json npx tsx e2e.ts eu      # a full battle plus 9 cheat 
 KEYPAIR=../dev.keypair.json npx tsx sealed.ts      # a sealed battle, with spies trying to read the slams
 KEYPAIR=../dev.keypair.json npx tsx cancel.ts      # the refund path
 KEYPAIR=../dev.keypair.json npx tsx frozen.ts      # voids and refunds your battles that got stuck, if any
+npx tsx ledger.ts                                  # lists every battle with its links into docs/BATTLES.md (sends nothing)
 ```
 
 `KEYPAIR` is the wallet file that pays. `BASE_RPC` works here too, and defaults to `https://api.devnet.solana.com`.

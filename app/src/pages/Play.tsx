@@ -81,6 +81,37 @@ function rank(done: BattleView[]): Rank[] {
   return [...by.values()].sort((x, y) => y.won - x.won || y.slam - x.slam).slice(0, 10);
 }
 
+/** Every finished battle this player sat in, newest first, with what it paid them. */
+function History({ done, me }: { done: BattleView[]; me: string }) {
+  const mine = done.filter((b) => b.seats.slice(0, b.seatCount).some((s, i) => s === me && !b.isBot[i]));
+  if (!mine.length) return null;
+  return (
+    <section className="history">
+      <h2 className="h3">Your battles</h2>
+      <p className="muted small">Every pot is paid straight to the winner's wallet. Open one to see its payout on Solana.</p>
+      <ol>
+        {mine.slice(0, 12).map((b) => {
+          const winners = Array.from({ length: b.seatCount }, (_, i) => i).filter((i) => b.winnerMask & (1 << i));
+          const pot = (b.entryLamports * b.seatCount) / 1e9;
+          const ownWins = winners.filter((w) => b.seats[w] === me);
+          const human = ownWins.some((w) => !b.isBot[w]);
+          const got = winners.length ? (pot * ownWins.length) / winners.length : 0;
+          return (
+            <li key={b.address}>
+              <a href={`#/b/${b.address}`}>
+                <span className="muted small">{new Date(b.createdAt * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
+                <span className={human ? "won" : ""}>{human ? "You won" : got ? "Bot won, pot back to you" : "You lost"}</span>
+                <span className="got">{got ? `+${Number(got.toFixed(4))} SOL` : `−${b.entryLamports / 1e9} SOL`}</span>
+                <span className="brow-go">See it →</span>
+              </a>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
 function Leaderboard({ done, me }: { done: BattleView[]; me: string }) {
   const rows = rank(done);
   if (!rows.length) return null;
@@ -442,6 +473,7 @@ export function Play({ burner, code }: { burner: Burner; code?: string }) {
           )}
         </section>
       </div>
+      {lists && <History done={lists.done} me={burner.address} />}
       {lists && <Leaderboard done={lists.done} me={burner.address} />}
     </main>
   );

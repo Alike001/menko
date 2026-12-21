@@ -14,6 +14,6 @@ Want to see everything? [34 short steps cover every feature](README.md#test-ever
 | Technical depth | [`lib.rs`](programs/menko/src/lib.rs): sealed slams on a Private Ephemeral Rollup, VRF callback bound to round and nonce, oracle reads on the rollup, per-seat session keys, a vault that never leaves Solana, a refund path for stalls |
 | What Solana makes possible | A full multiplayer battle with no pop-ups or fees in play, settled on Solana in under a minute |
 | MagicBlock products | Ephemeral Rollups, Private Ephemeral Rollup, VRF and the Pricing Oracle, [each with a job](README.md#how-it-works) |
-| Proof | [Spies trying to read a sealed slam](README.md#proof-on-devnet), and [every step of one battle, and the cheats that were blocked](README.md#proof-on-devnet) |
+| Proof | [Spies trying to read a sealed slam](README.md#proof-on-devnet), [every step of one battle, and the cheats that were blocked](README.md#proof-on-devnet), and [all 90 battles with their transactions](docs/BATTLES.md) |
 
 Program: [`FpMg7neoTEQGmwXP4kYzgBMPUdGSCN23xqLM4DMr6314`](https://explorer.solana.com/address/FpMg7neoTEQGmwXP4kYzgBMPUdGSCN23xqLM4DMr6314?cluster=devnet)

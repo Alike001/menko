@@ -252,7 +252,7 @@ Never commit `.env.local` (git already ignores it), and never use a wallet that 
 
 ### Run the automatic tests
 
-These play on devnet with the same test wallet, so do steps 2 and 3 first. It needs about 0.2 SOL.
+These play on devnet with the same test wallet, so do steps 2 and 3 first. They use less than 0.1 SOL.
 
 ```bash
 cd ../scripts

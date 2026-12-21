@@ -373,6 +373,15 @@ export function Play({ burner, code }: { burner: Burner; code?: string }) {
               ? "Your wallet will open once to approve the entry. After that you slam with no pop-ups, and winnings go to your wallet."
               : "It's a real battle on Solana's test network. This browser holds a test wallet for you, so nothing pops up."}
           </p>
+          {isWallet && (
+            <p className="devnet-tip">
+              <b>First, switch {burner.walletName ?? "your wallet"} to Devnet.</b>{" "}
+              {burner.walletName === "Phantom"
+                ? "In Phantom: Settings → Developer Settings → Testnet Mode, then Solana Devnet."
+                : "Look for Network or Developer settings in your wallet."}{" "}
+              Otherwise it can't check the battle and warns you before signing.
+            </p>
+          )}
         </section>
       </div>
 

@@ -1,7 +1,7 @@
 # For judges: three minutes
 
 1. **Practice (30 seconds).** Open https://menko-eight.vercel.app and press **Practice first**, or slam the card right there in the header. Slam a card when asked. This runs in your browser with live oracle prices, so you learn the game before touching a chain.
-2. **Real battle (under a minute).** Press **Play now** at the top of the home page, then **Start the battle**. A devnet key is made and funded for you. Prefer your wallet? In Play, choose **My wallet** under "Play as": you approve once, then no pop-ups.
+2. **Real battle (under a minute).** Press **Play now** at the top of the home page, then **Start the battle**. A devnet key is made and funded for you. Prefer your wallet? Switch it to **Devnet** first (Phantom: Settings → Developer Settings → Testnet Mode), then in Play choose **My wallet** under "Play as": you approve once, then no pop-ups.
 3. **Try to cheat.** After you slam, press the four cheat buttons under the table. One asks the private rollup for the slams and gets nothing. The others send real cheating transactions, and the program refuses each one.
 4. **Check it.** **What just happened** links every transaction your browser sent, and **Check the draw yourself** recomputes each card from the VRF output. At the bell the bot's hidden slam appears. Then watch the replay, rebuilt from chain data.
 5. **Bring someone.** Play → **Me and friends** → **Open the table**, then share the five-character code, the link or the QR code.

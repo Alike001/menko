@@ -96,7 +96,7 @@ Follow this from top to bottom and you will have seen everything. Parts A to C n
 
 | # | Do this | You should see |
 |---|---|---|
-| 21 | Set your wallet to Devnet. In Phantom: **Settings → Developer Settings → Testnet Mode**, then Solana Devnet | Your devnet balance |
+| 21 | **Do this first:** set your wallet to Devnet. In Phantom: **Settings → Developer Settings → Testnet Mode**, then Solana Devnet. Skip it and Phantom blocks the battle, saying it "failed to simulate" | Your devnet balance |
 | 22 | In Play, under **Play as**, choose **My wallet** and pick Phantom, Solflare, Backpack or another Solana wallet. **Connect wallet** at the top does the same | Your wallet's name and balance under **Play as** |
 | 23 | No test SOL? Click your address, then **Get test SOL** | Your balance goes up |
 | 24 | Press **Start the battle** and approve it | Your wallet opens **once**. After that you slam with no pop-ups |
@@ -125,6 +125,7 @@ One feature can't be tested by hand: if a battle stops moving for three minutes,
 | "The test-SOL faucet is busy" | Wait a minute and try again. If you use a wallet, you can also get devnet SOL from [faucet.solana.com](https://faucet.solana.com) |
 | The same message, again and again | One internet connection gets 12 top-ups an hour, so many private windows can use them up. Keep playing in the same browser instead. Running locally? Check that `FUNDER_SECRET` is set, its wallet has SOL, and restart `npm run dev` |
 | Your wallet shows 0 SOL | It's probably on Mainnet. Switch it to Devnet |
+| Phantom says "Failed to simulate" or "Proceeding is unsafe" | It is on Mainnet, so it can't check a devnet battle. Switch it to Devnet (step 21) and press the button again |
 | "Waiting for Phantom" | Unlock it and approve Menko in its window. No window? Click its icon at the top of your browser, or press **Ask Phantom again** |
 | "We couldn't reach Solana's test network" | Check your internet and try again. As a guest, Menko has already tried twice for you |
 | Your wallet isn't in the list | Refresh after installing it. On a phone, open Menko inside the wallet app's browser |

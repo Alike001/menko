@@ -169,7 +169,7 @@ Session keys are our own, inside the program (`set_session`): your wallet approv
 
 **The slam:** `value × (1 ± 1000 × price move)`, kept between 0 and 3×. Why 1,000? We measured the feeds: over 20 seconds SOL, BTC and ETH typically moved 0.02–0.04% (`scripts/volatility.mjs`). Without the boost the market would almost never change a result.
 
-**Speed:** in four test battles against a bot on the live site, click to payout took 35 to 49 seconds, and slams showed on screen in 0.5 to 2.1 seconds.
+**Speed:** in our test battles against a bot on the live site, click to payout took 35 to 49 seconds, and slams showed on screen in 0.5 to 2.7 seconds.
 
 ## Proof on devnet
 

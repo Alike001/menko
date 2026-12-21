@@ -319,7 +319,7 @@ export function Landing({ burner }: { burner: Burner }) {
       <section className="wrap band">
         <h2 className="big-h">Fast where you play, safe where it pays</h2>
         <p className="band-lede">
-          Solana holds the money. MagicBlock's private rollup runs the table, so slams stay secret and land in a second or two, with no fees and no pop-ups.
+          Solana holds the money. MagicBlock's private rollup runs the table, so slams stay secret and land in about two seconds, with no fees and no pop-ups.
         </p>
         <div className="flow">
           <div className="lane">

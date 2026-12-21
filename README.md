@@ -123,7 +123,7 @@ One feature can't be tested by hand: if a battle stops moving for three minutes,
 | You see | Do this |
 |---|---|
 | "The test-SOL faucet is busy" | Wait a minute and try again. If you use a wallet, you can also get devnet SOL from [faucet.solana.com](https://faucet.solana.com) |
-| The same message, again and again | One internet connection gets 6 top-ups an hour, so many private windows can use them up. Keep playing in the same browser instead. Running locally? Check that `FUNDER_SECRET` is set, its wallet has SOL, and restart `npm run dev` |
+| The same message, again and again | One internet connection gets 12 top-ups an hour, so many private windows can use them up. Keep playing in the same browser instead. Running locally? Check that `FUNDER_SECRET` is set, its wallet has SOL, and restart `npm run dev` |
 | Your wallet shows 0 SOL | It's probably on Mainnet. Switch it to Devnet |
 | "Waiting for Phantom" | Unlock it and approve Menko in its window. No window? Click its icon at the top of your browser, or press **Ask Phantom again** |
 | "We couldn't reach Solana's test network" | Check your internet and try again. As a guest, Menko has already tried twice for you |

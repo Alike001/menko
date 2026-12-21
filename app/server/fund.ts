@@ -7,7 +7,7 @@ const MAX_BALANCE = 0.055 * LAMPORTS_PER_SOL;
 const COOLDOWN_MS = 60_000;
 const recent = new Map<string, number>();
 const perIp = new Map<string, number[]>();
-const IP_LIMIT = 6; // drips per hour
+const IP_LIMIT = 12; // drips per hour: a shared office or event network has many players
 
 function houseKey(): Keypair {
   const raw = process.env.FUNDER_SECRET;

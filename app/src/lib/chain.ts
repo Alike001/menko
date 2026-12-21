@@ -23,7 +23,19 @@ export const BASE_RPC = import.meta.env.VITE_BASE_RPC ?? "https://rpc.magicblock
 export const ER_RPC = import.meta.env.VITE_ER_RPC ?? "https://devnet-eu.magicblock.app";
 export const ER_VALIDATOR = new PublicKey(import.meta.env.VITE_ER_VALIDATOR ?? "MEUGGrYPxKk17hCr7wpT6s8dtNokZj5U2L57vjYMS8e");
 
-export const base = new Connection(BASE_RPC, "confirmed");
+/** If the usual server is slow, down or says "too many requests", ask Solana's own devnet server instead. */
+const BACKUP_RPC = "https://api.devnet.solana.com";
+const withBackup: typeof fetch = async (url, init) => {
+  try {
+    const r = await fetch(url, { ...init, signal: AbortSignal.timeout(7000) });
+    if (r.status !== 429 && r.status < 500) return r;
+  } catch {
+    // slow or unreachable: fall through to the backup
+  }
+  return fetch(BACKUP_RPC, { ...init, signal: AbortSignal.timeout(15000) });
+};
+
+export const base = new Connection(BASE_RPC, { commitment: "confirmed", fetch: withBackup });
 export const er = new Connection(ER_RPC, { commitment: "confirmed", wsEndpoint: ER_RPC.replace("https", "wss") });
 
 export const explorerTx = (sig: string, layer: "solana" | "er") =>
@@ -306,6 +318,22 @@ const BATTLE_DISC = bs58.encode(Uint8Array.from(idl.accounts.find((a) => a.name 
 const STATUS_OFFSET = 95;
 
 /** Battles waiting for players (on Solana) and battles being played (on the ER). */
+/** Battles in one state, straight from Solana (or the rollup while they're being played). Throws if it can't ask. */
+export async function battlesIn(where: "open" | "live" | "done"): Promise<BattleView[]> {
+  const filters = [
+    { memcmp: { offset: 0, bytes: BATTLE_DISC } },
+    ...(where === "live" ? [] : [{ memcmp: { offset: STATUS_OFFSET, bytes: bs58.encode([where === "open" ? STATUS.OPEN : STATUS.PAID]) } }]),
+  ];
+  const rows = await (where === "live" ? er : base).getProgramAccounts(PROGRAM_ID, { filters });
+  return rows.flatMap((a) => {
+    try {
+      return [decodeBattle(a.pubkey.toBase58(), where === "live" ? "er" : "solana", a.account.data)];
+    } catch {
+      return [];
+    }
+  });
+}
+
 export async function listBattles(): Promise<{ open: BattleView[]; live: BattleView[]; done: BattleView[]; settled: number }> {
   const filters = (status?: number) => [
     { memcmp: { offset: 0, bytes: BATTLE_DISC } },
@@ -428,6 +456,19 @@ export async function joinBattle(b: BattleView, seat: number): Promise<Sent> {
   return { sig, layer: "solana" };
 }
 
+/** The creator can stop waiting and give every empty seat to a bot. One approval with a wallet. */
+export async function fillWithBots(b: BattleView): Promise<Sent> {
+  const battle = new PublicKey(b.address);
+  const ixs = await Promise.all(
+    b.seats
+      .slice(0, b.seatCount)
+      .map((s, i) => ({ s, i }))
+      .filter(({ s }) => s === PublicKey.default.toBase58())
+      .map(({ i }) => baseProgram.methods.addBot(i).accountsPartial({ player: player(), battle, vault: vaultOf(battle) }).instruction()),
+  );
+  return { sig: await sendAsPlayer(ixs), layer: "solana" };
+}
+
 export async function cancelOrRefund(b: BattleView): Promise<Sent> {
   const battle = new PublicKey(b.address);
   // Only the creator can cancel an open table early; a voided one refunds for anyone.
@@ -440,6 +481,7 @@ export async function cancelOrRefund(b: BattleView): Promise<Sent> {
   const sig = byWallet ? await sendAsPlayer([ix]) : await baseProgram.provider.sendAndConfirm!(new Transaction().add(ix));
   return { sig, layer: "solana" };
 }
+export const canFill = (b: BattleView) => b.status === STATUS.OPEN && b.creator === player().toBase58();
 export const canCancel = (b: BattleView) => b.status === STATUS.OPEN && isMine(b.creator);
 
 const seatMetas = (b: BattleView): AccountMeta[] =>

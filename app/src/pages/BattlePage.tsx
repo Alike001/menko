@@ -7,6 +7,8 @@ import {
   explorerTx,
   fetchPack,
   canCancel,
+  canFill,
+  fillWithBots,
   cancelOrRefund,
   joinBattle,
   mySeat as seatOf,
@@ -19,9 +21,11 @@ import { go, useBattle, useChainNow, useQuotes, type Burner } from "../lib/hooks
 import { sayError } from "../lib/errors";
 import { useReplay } from "../lib/replay";
 import { useSounds } from "../lib/useSounds";
-import { BestSlamNote, CheatPanel, Confetti, InviteQr } from "../components/Extras";
+import { Steps, Why, coach } from "../components/Guide";
+import { openWallet } from "../components/WalletDialog";
+import { BestSlamNote, CheatPanel, Confetti, Invite } from "../components/Extras";
 import { startBattle } from "./Play";
-import { Table, isEmpty, leaders, seatName, seatValues } from "../components/Table";
+import { Table, leaders, seatName, seatValues } from "../components/Table";
 
 const EMOJI = ["🔥", "😱", "😂", "👏", "💎", "🪦"];
 
@@ -95,6 +99,12 @@ export function BattlePage({ address, replay: autoReplay, burner }: { address: s
   useEffect(() => {
     if (b && !pack) fetchPack(b.pack).then(setPack).catch(() => {});
   }, [b, pack]);
+
+  // The clock is short, so make sure the slam buttons are on screen when it starts.
+  const slamOpen = !!b && b.status === STATUS.MARKET && seatOf(b) >= 0 && b.slams[seatOf(b)].dir === 0;
+  useEffect(() => {
+    if (slamOpen) document.querySelector(".mine .cards > :last-child .slam-btns, .mine .slam-btns:last-of-type")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [slamOpen]);
 
   // Float new reactions (from anyone) up the table.
   useEffect(() => {
@@ -193,10 +203,20 @@ export function BattlePage({ address, replay: autoReplay, burner }: { address: s
     }
   };
 
-  const share = () => {
-    navigator.clipboard?.writeText(window.location.href).catch(() => {});
-    setBusy("Link copied");
-    setTimeout(() => setBusy(""), 1200);
+  const fill = async () => {
+    setErr("");
+    setBusy(burner.kind === "wallet" ? "Approve in your wallet…" : "Seating the bots…");
+    try {
+      const cost = ((b.seatCount - b.joined) * b.entryLamports) / 1e9 + 0.001;
+      if ((burner.sol ?? 0) < cost && !(await burner.fund())) throw new Error("The test-SOL faucet is busy. Try again in a minute.");
+      note("You filled the empty seats with bots", await fillWithBots(b));
+      burner.refresh();
+      await refresh();
+    } catch (e) {
+      setErr(sayError(e));
+    } finally {
+      setBusy("");
+    }
   };
 
   const final = b.status === STATUS.DONE || b.status === STATUS.PAID;
@@ -205,6 +225,9 @@ export function BattlePage({ address, replay: autoReplay, burner }: { address: s
 
   return (
     <main className="page battle">
+      <a className="back" href="#/play">
+        ← All games
+      </a>
       <div className="battle-head">
         <div>
           <div className="eyebrow">
@@ -217,7 +240,7 @@ export function BattlePage({ address, replay: autoReplay, burner }: { address: s
           </h1>
           <p className="phase-sub">
             {!re.playing
-              ? ph.sub
+              ? (coach(b, mySeat, values, canSlam) ?? ph.sub)
               : re.left === undefined
                 ? `Round ${Math.min(b.rounds, re.dealt + 1)} of ${b.rounds}, as it was dealt on chain`
                 : "Sped up. Slams, start and end prices are from the chain; the line between them is drawn straight."}
@@ -230,6 +253,7 @@ export function BattlePage({ address, replay: autoReplay, burner }: { address: s
         </div>
       </div>
 
+      {!re.playing && <Steps b={b} />}
       {clock !== undefined && (
         <div className="bell-bar" aria-hidden>
           <i style={{ width: `${Math.max(0, Math.min(1, clock / 20)) * 100}%` }} />
@@ -252,6 +276,22 @@ export function BattlePage({ address, replay: autoReplay, burner }: { address: s
         </div>
       )}
 
+      {b.status === STATUS.OPEN && mine && (
+        <Invite b={b}>
+          <div className="invite-more">
+            {canFill(b) && (
+              <button className="btn ghost sm" onClick={fill} disabled={!!busy}>
+                Fill empty seats with bots
+              </button>
+            )}
+            {canCancel(b) && (
+              <button className="link" onClick={cancel} disabled={!!busy}>
+                Close the table and refund
+              </button>
+            )}
+          </div>
+        </Invite>
+      )}
       <div className="table-wrap">
         <Table b={re.view ?? b} quotes={re.quotes ?? quotes} onJoin={b.status === STATUS.OPEN && !mine ? join : undefined} onSlam={canSlam && !busy ? doSlam : undefined} />
         <div className="floaters" aria-hidden>
@@ -264,24 +304,19 @@ export function BattlePage({ address, replay: autoReplay, burner }: { address: s
       </div>
 
       {mine && b.status === STATUS.MARKET && b.slams[mySeat].dir !== 0 && now < b.bellAt - 1 && <CheatPanel b={b} seat={mySeat} />}
+      {final && !re.playing && <Why b={b} />}
       {final && mine && !re.playing && <BestSlamNote b={b} seat={mySeat} won={winners.includes(mySeat)} />}
       {final && mine && !re.playing && !autoReplay && winners.includes(mySeat) && <Confetti />}
-      {b.status === STATUS.OPEN && <InviteQr url={window.location.href} />}
+      {b.status === STATUS.OPEN && !mine && (
+        <p className="join-as">
+          You'll join {burner.kind === "wallet" ? <b>with {burner.walletName}</b> : <b>as a guest, free, no wallet needed</b>}.{" "}
+          <button className="link" onClick={openWallet}>
+            {burner.kind === "wallet" ? "Change" : "Use my wallet instead"}
+          </button>
+        </p>
+      )}
 
       <div className="battle-actions">
-        {b.status === STATUS.OPEN && (
-          <>
-            <button className="btn ghost" onClick={share}>
-              Copy invite link
-            </button>
-            {b.seats.slice(0, b.seatCount).some((_, i) => isEmpty(b, i)) && <span className="muted">Share it: anyone can take a seat, no wallet needed.</span>}
-            {canCancel(b) && (
-              <button className="link" onClick={cancel} disabled={!!busy}>
-                Close the table and refund
-              </button>
-            )}
-          </>
-        )}
         {b.layer === "er" && (
           <div className="reactions" role="group" aria-label="React">
             {EMOJI.map((e, i) => (
@@ -303,8 +338,8 @@ export function BattlePage({ address, replay: autoReplay, burner }: { address: s
                 {re.playing ? "Skip to the result" : "Watch the replay"}
               </button>
             )}
-            <a className={mine ? "link" : "btn ghost"} href="#/play">
-              {mine ? "Change the pack" : "Play your own"}
+            <a className="btn ghost" href="#/play">
+              {mine ? "Choose another game" : "Play your own"}
             </a>
             <a
               className="btn ghost"

@@ -14,6 +14,7 @@ export default function App() {
   const burner = useBurner();
   let page;
   if (route[0] === "play") page = <Play burner={burner} />;
+  else if (route[0] === "join") page = <Play burner={burner} code={route[1]} />;
   else if (route[0] === "b" && route[1]) page = <BattlePage key={route[1]} address={route[1]} replay={route[2] === "replay"} burner={burner} />;
   else if (route[0] === "practice") page = <Practice burner={burner} />;
   else if (route[0] === "docs" || route[0] === "how")

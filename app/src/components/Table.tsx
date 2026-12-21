@@ -8,7 +8,7 @@ export const seatName = (b: BattleView, i: number) => {
   if (s === "11111111111111111111111111111111") return "Empty seat";
   if (b.isBot[i]) return `Bot ${i + 1}`;
   if (i === mySeat(b)) return "You";
-  return `${s.slice(0, 4)}…${s.slice(-4)}`;
+  return `Player ${i + 1}`;
 };
 
 export const isEmpty = (b: BattleView, i: number) => b.seats[i] === "11111111111111111111111111111111";

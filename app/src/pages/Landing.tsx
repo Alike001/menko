@@ -77,6 +77,8 @@ const FAQ: [string, string][] = [
   ["Is this real money?", "No. Menko runs on Solana devnet, where SOL is free and worth nothing. A mainnet version would first need a security audit and legal review."],
   ["Is it luck or skill?", "Both. The cards you pull are luck. Which card you slam, which way and when is your call, and it often decides the battle."],
   ["Can the bots cheat?", "No. A bot draws from the same random number as you, and even its slam comes from that draw. The battle page redoes the maths in front of you."],
+  ["Can I see my rival's slam, or copy it?", "Yes, slams are open. But you play the call on your own cards. If you're ahead and hold the same card, copying protects your lead. If you're behind, copying won't help, so call something different."],
+  ["How many people can play?", "Two to four at a table. Share your table's five-character code with friends, and fill any empty seat with a bot."],
   ["What if something breaks mid-battle?", "If the draw or the prices stop for three minutes, anyone can void the battle and every entry goes back to its player."],
   ["Why does my wallet only ask once?", "When you sit down you approve one transaction. It pays your seat and lets this browser slam for that seat only. It can't move your funds."],
 ];

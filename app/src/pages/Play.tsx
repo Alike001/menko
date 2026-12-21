@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 import { ASSETS, HOUSE_PACKS, RARITY, cardUsd, fmtQty, fmtUsd } from "../lib/assets";
 import { createBattle, fetchPack, listBattles, type BattleView, type PackView } from "../lib/chain";
 import { slamFactor } from "../lib/assets";
+import { useWallet } from "@solana/wallet-adapter-react";
+import { openWallet } from "../components/WalletDialog";
+import { cleanCode, findByCode, isCode, tableCode } from "../lib/code";
 import { sayError } from "../lib/errors";
 import { go, useQuotes, type Burner } from "../lib/hooks";
 
@@ -119,9 +122,12 @@ function BattleRow({ b, packs, action }: { b: BattleView; packs: PackView[]; act
   const pack = packs.find((p) => p.address === b.pack);
   return (
     <a className="brow" href={`#/b/${b.address}${action === "Replay" ? "/replay" : ""}`}>
-      <span className="brow-pack">{pack?.name ?? "Pack"}</span>
+      <span className="brow-pack">
+        {pack?.name ?? "Pack"}
+        {action === "Join" && <code>{tableCode(b.address)}</code>}
+      </span>
       <span className="muted">
-        {b.joined}/{b.seatCount} seats · {b.rounds} rounds{b.mode === 1 ? " · Crazy" : ""}
+        {b.joined}/{b.seatCount} players · {b.rounds} cards{b.mode === 1 ? " · Crazy" : ""}
         {b.teams === 1 ? " · 2v2" : ""}
       </span>
       <span className="brow-pot">{(b.entryLamports * b.seatCount) / 1e9} SOL</span>
@@ -130,13 +136,76 @@ function BattleRow({ b, packs, action }: { b: BattleView; packs: PackView[]; act
   );
 }
 
-export function Play({ burner }: { burner: Burner }) {
+/** Type a friend's code, or paste their link. */
+function JoinBox({ initial }: { initial?: string }) {
+  const [code, setCode] = useState(cleanCode(initial ?? ""));
+  const [state, setState] = useState<"" | "busy" | "none" | "offline">("");
+  const find = async (c: string) => {
+    if (!isCode(c)) return;
+    setState("busy");
+    try {
+      const b = await findByCode(c);
+      if (b) go(`/b/${b.address}`);
+      else setState("none");
+    } catch {
+      setState("offline");
+    }
+  };
+  useEffect(() => {
+    if (initial) find(cleanCode(initial));
+  }, [initial]);
+  return (
+    <form
+      className="joinbox"
+      onSubmit={(e) => {
+        e.preventDefault();
+        find(code);
+      }}
+    >
+      <label htmlFor="join-code">Got a friend's code?</label>
+      <div>
+        <input
+          id="join-code"
+          value={code}
+          placeholder="ABC23"
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          onChange={(e) => {
+            const pasted = e.target.value;
+            const battle = pasted.match(/#\/b\/([1-9A-HJ-NP-Za-km-z]{32,44})/)?.[1];
+            if (battle) return go(`/b/${battle}`);
+            setState("");
+            setCode(cleanCode(pasted.split("/join/").pop() ?? ""));
+          }}
+        />
+        <button className="btn" disabled={!isCode(code) || state === "busy"}>
+          {state === "busy" ? "Looking…" : "Join"}
+        </button>
+      </div>
+      <p role="status">{state === "none"
+          ? "No table has that code. Check it with your friend."
+          : state === "offline"
+            ? "Couldn't reach Solana just now. Press Join to try again."
+            : "Five letters or numbers, like ABC23."}</p>
+    </form>
+  );
+}
+
+type Mode = "classic" | "crazy" | "teams";
+const MODES: { id: Mode; name: string; line: string; tag: string }[] = [
+  { id: "classic", name: "Classic", line: "The biggest hand wins the pot.", tag: "Start here" },
+  { id: "crazy", name: "Crazy", line: "The smallest hand wins. You want your slam to go wrong.", tag: "Upside down" },
+  { id: "teams", name: "2 v 2", line: "Four players, two teams. Each pair adds its hands together.", tag: "4 players" },
+];
+
+export function Play({ burner, code }: { burner: Burner; code?: string }) {
   const packs = usePacks();
+  const { disconnect } = useWallet();
   const [pack, setPack] = useState(HOUSE_PACKS[0].address);
-  const [seats, setSeats] = useState(2);
+  const [mode, setMode] = useState<Mode>("classic");
+  const [seatsPicked, setSeats] = useState(2);
   const [rounds, setRounds] = useState(3);
-  const [crazy, setCrazy] = useState(false);
-  const [teams, setTeams] = useState(false);
   const [withBots, setWithBots] = useState(true);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -144,9 +213,9 @@ export function Play({ burner }: { burner: Burner }) {
 
   useEffect(() => {
     let alive = true;
-    const load = () => listBattles().then((l) => alive && setLists(l)).catch(() => {});
+    const load = () => !document.hidden && listBattles().then((l) => alive && setLists(l)).catch(() => {});
     load();
-    const t = setInterval(load, 5000);
+    const t = setInterval(load, 8000);
     return () => {
       alive = false;
       clearInterval(t);
@@ -154,14 +223,16 @@ export function Play({ burner }: { burner: Burner }) {
   }, []);
 
   const chosen = packs.find((p) => p.address === pack);
+  const seats = mode === "teams" ? 4 : seatsPicked;
   const bots = withBots ? seats - 1 : 0;
+  const isWallet = burner.kind === "wallet";
 
   const create = async () => {
     if (!chosen) return;
     setErr("");
     setBusy(true);
     try {
-      const battle = await startBattle(burner, { pack, seats, rounds, crazy, teams: teams && seats === 4, bots }, chosen.priceLamports);
+      const battle = await startBattle(burner, { pack, seats, rounds, crazy: mode === "crazy", teams: mode === "teams", bots }, chosen.priceLamports);
       go(`/b/${battle}`);
     } catch (e) {
       setErr(sayError(e));
@@ -171,51 +242,71 @@ export function Play({ burner }: { burner: Burner }) {
   };
 
   return (
-    <main className="page">
-      {burner.kind === "wallet" && (
-        <p className="hello">
-          {burner.walletIcon && <img src={burner.walletIcon} alt="" width={22} height={22} />}
-          <span>
-            {burner.walletName} is connected. Pick a pack, press <b>Start the battle</b>, approve once, and you're in.
-          </span>
-        </p>
-      )}
-      <h1 className="h1">Pick a pack, start a battle</h1>
-      <p className="lede">Everyone at the table opens the same pack. New here? <a href="#/practice">Play a 30-second practice round first</a>.</p>
-      <div className="packs">
-        {packs.length === 0 && <p className="muted">Loading packs from Solana…</p>}
-        {packs.map((p) => (
-          <PackCard key={p.address} p={p} selected={p.address === pack} onPick={() => setPack(p.address)} />
-        ))}
+    <main className="page lobby">
+      <div className="lobby-top">
+        <div>
+          <h1 className="h1">Set up your battle</h1>
+          <ol className="howto">
+            <li>
+              <b>You get cards.</b> Each one is a real coin, worth its live price.
+            </li>
+            <li>
+              <b>You slam one.</b> Say if its price will go up or down in 20 seconds. Right, and it grows. Wrong, and it shrinks.
+            </li>
+            <li>
+              <b>The biggest total wins the pot.</b>
+            </li>
+          </ol>
+          <a href="#/practice">Try a practice round first</a>
+        </div>
+        <JoinBox key={code} initial={code} />
       </div>
 
-      <div className="setup">
-        <div className="versus" role="group" aria-label="Who are you playing?">
-          <button className={`vs-opt ${withBots ? "on" : ""}`} aria-pressed={withBots} onClick={() => setWithBots(true)}>
-            <b>Play a bot</b>
-            <span>Starts right away</span>
-          </button>
-          <button className={`vs-opt ${!withBots ? "on" : ""}`} aria-pressed={!withBots} onClick={() => setWithBots(false)}>
-            <b>Invite people</b>
-            <span>Get a link to share</span>
-          </button>
+      <section className="pick">
+        <h2 className="h3">
+          <span>1</span> Choose a game
+        </h2>
+        <div className="modes">
+          {MODES.map((m) => (
+            <button key={m.id} className={`mode ${m.id} ${mode === m.id ? "on" : ""}`} aria-pressed={mode === m.id} onClick={() => setMode(m.id)}>
+              <small>{m.tag}</small>
+              <b>{m.name}</b>
+              <span>{m.line}</span>
+            </button>
+          ))}
         </div>
-        <div className="setup-go">
-          <button className="btn big" onClick={create} disabled={busy || !chosen}>
-            {busy ? (burner.kind === "wallet" ? "Approve once in your wallet…" : "Setting the table…") : withBots ? "Start the battle" : "Open the table"}
-          </button>
-          <span className="muted small">
-            {chosen ? `${(chosen.priceLamports * (1 + bots)) / 1e9} test SOL · ${burner.kind === "wallet" ? "one approval, then no pop-ups" : "free, no wallet needed"}` : ""}
-          </span>
-          {err && <span className="err" role="alert">{err}</span>}
+      </section>
+
+      <section className="pick">
+        <h2 className="h3">
+          <span>2</span> Choose a pack <small>These are the cards you can get. The % is your chance on each card.</small>
+        </h2>
+        <div className="packs">
+          {packs.length === 0 && <p className="muted">Loading packs from Solana…</p>}
+          {packs.map((p) => (
+            <PackCard key={p.address} p={p} selected={p.address === pack} onPick={() => setPack(p.address)} />
+          ))}
         </div>
-        <details className="more">
-          <summary>
-            Table options <span className="muted">{seats} players · {rounds} rounds{crazy ? " · Crazy" : ""}{teams && seats === 4 ? " · 2v2" : ""}</span>
-          </summary>
-          <div className="more-in">
-            <fieldset>
-              <legend>Players</legend>
+      </section>
+
+      <div className="pick two">
+        <section>
+          <h2 className="h3">
+            <span>3</span> Who's playing?
+          </h2>
+          <div className="versus">
+            <button className={`vs-opt ${withBots ? "on" : ""}`} aria-pressed={withBots} onClick={() => setWithBots(true)}>
+              <b>Me against bots</b>
+              <span>Starts right away</span>
+            </button>
+            <button className={`vs-opt ${!withBots ? "on" : ""}`} aria-pressed={!withBots} onClick={() => setWithBots(false)}>
+              <b>Me and friends</b>
+              <span>You get a code to share</span>
+            </button>
+          </div>
+          <div className="counts">
+            <fieldset disabled={mode === "teams"}>
+              <legend>Players, you included</legend>
               {[2, 3, 4].map((n) => (
                 <button key={n} className={`seg ${seats === n ? "on" : ""}`} aria-pressed={seats === n} onClick={() => setSeats(n)}>
                   {n}
@@ -223,35 +314,55 @@ export function Play({ burner }: { burner: Burner }) {
               ))}
             </fieldset>
             <fieldset>
-              <legend>Rounds</legend>
+              <legend>Cards each</legend>
               {[3, 5].map((n) => (
                 <button key={n} className={`seg ${rounds === n ? "on" : ""}`} aria-pressed={rounds === n} onClick={() => setRounds(n)}>
                   {n}
                 </button>
               ))}
             </fieldset>
-            <fieldset>
-              <legend>Who wins</legend>
-              <button className={`seg ${!crazy ? "on" : ""}`} aria-pressed={!crazy} onClick={() => setCrazy(false)}>
-              Biggest hand
-            </button>
-              <button className={`seg ${crazy ? "on" : ""}`} aria-pressed={crazy} onClick={() => setCrazy(true)}>
-              Smallest hand (Crazy)
-            </button>
-            </fieldset>
-            {seats === 4 && (
-              <fieldset>
-                <legend>Teams</legend>
-                <button className={`seg ${!teams ? "on" : ""}`} aria-pressed={!teams} onClick={() => setTeams(false)}>
-              Everyone for themselves
-            </button>
-                <button className={`seg ${teams ? "on" : ""}`} aria-pressed={teams} onClick={() => setTeams(true)}>
-              2 v 2
-            </button>
-              </fieldset>
-            )}
           </div>
-        </details>
+        </section>
+        <section>
+          <h2 className="h3">
+            <span>4</span> Play as
+          </h2>
+          <div className="versus">
+            <button className={`vs-opt ${!isWallet ? "on" : ""}`} aria-pressed={!isWallet} onClick={() => isWallet && disconnect().catch(() => {})}>
+              <b>Guest</b>
+              <span>Free test SOL, no pop-ups</span>
+            </button>
+            <button className={`vs-opt ${isWallet ? "on" : ""}`} aria-pressed={isWallet} onClick={openWallet}>
+              <b>{isWallet ? burner.walletName : "My wallet"}</b>
+              <span>{isWallet ? `${burner.address.slice(0, 4)}…${burner.address.slice(-4)} · ${(burner.sol ?? 0).toFixed(2)} test SOL` : "Phantom, Solflare and others"}</span>
+            </button>
+          </div>
+          <p className="small">
+            {isWallet
+              ? "Your wallet will open once to approve the entry. After that you slam with no pop-ups, and winnings go to your wallet."
+              : "It's a real battle on Solana's test network. This browser holds a test wallet for you, so nothing pops up."}
+          </p>
+        </section>
+      </div>
+
+      <div className="startbar">
+        <div>
+          <b>
+            {MODES.find((m) => m.id === mode)!.name} · {chosen?.name ?? "…"}
+          </b>
+          <span>
+            {seats} players · {rounds} cards each<span className="opt"> · {isWallet ? `playing with ${burner.walletName}` : "playing as a guest"}</span> ·{" "}
+            {chosen ? `${(chosen.priceLamports * (1 + bots)) / 1e9} test SOL` : "…"}
+          </span>
+        </div>
+        {err && (
+          <span className="err" role="alert">
+            {err}
+          </span>
+        )}
+        <button className="btn big" onClick={create} disabled={busy || !chosen}>
+          {busy ? (isWallet ? "Approve once in your wallet…" : "Setting the table…") : withBots ? "Start the battle" : "Open the table"}
+        </button>
       </div>
 
       <div className="lists">
@@ -268,7 +379,7 @@ export function Play({ burner }: { burner: Burner }) {
           {lists?.open.length ? (
             lists.open.slice(0, 8).map((b) => <BattleRow key={b.address} b={b} packs={packs} action="Join" />)
           ) : (
-            <p className="muted small">{lists ? "No open tables. Open one and share the link." : "Looking…"}</p>
+            <p className="muted small">{lists ? "No open tables. Open one and share its code." : "Looking…"}</p>
           )}
         </section>
         <section>

@@ -3,6 +3,7 @@ import { HOUSE_PACKS, cardUsd, fmtUsd, slamFactor } from "../lib/assets";
 import { NO_PULL, STATUS, me, type BattleView, type Item, type Quote } from "../lib/chain";
 import { go, useNow, useQuotes, type Burner } from "../lib/hooks";
 import { useSounds } from "../lib/useSounds";
+import { Why } from "../components/Guide";
 import { BestSlamNote, Confetti } from "../components/Extras";
 import { Table, seatValues } from "../components/Table";
 import { sayError } from "../lib/errors";
@@ -177,6 +178,7 @@ export function Practice({ burner }: { burner: Burner }) {
         </div>
       )}
       <Table b={b} quotes={quotes} onSlam={market && left > 0 ? slam : undefined} />
+      {done && <Why b={b} />}
       {done && <BestSlamNote b={b} seat={0} won={won} />}
       {done && won && <Confetti />}
       {done && (

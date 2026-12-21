@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { renderSVG } from "uqr";
 import { fmtUsd } from "../lib/assets";
 import { explorerTx, tryCheat, type BattleView, type Cheat, type CheatResult } from "../lib/chain";
+import { tableCode } from "../lib/code";
 import { bestSlam } from "../lib/whatif";
 
 /** After the bell: the slam that would have been best, and whether it changes the result. */
@@ -45,8 +46,8 @@ export function CheatPanel({ b, seat }: { b: BattleView; seat: number }) {
   return (
     <section className="cheats" aria-label="Try to cheat">
       <div>
-        <h2 className="h3">Waiting for the bell? Try to cheat</h2>
-        <p>These send real transactions to the live program.</p>
+        <h2 className="h3">While you wait, try to cheat</h2>
+        <p>Just for fun, and safe: your slam stays as it is. Each button sends a real cheating transaction, and the program should refuse it.</p>
       </div>
       <ul>
         {CHEATS.map(([c, label]) => {
@@ -78,12 +79,50 @@ export function CheatPanel({ b, seat }: { b: BattleView; seat: number }) {
   );
 }
 
-export function InviteQr({ url }: { url: string }) {
+/** Everything needed to get friends to the table: a code to say, a link to send, a QR to scan. */
+export function Invite({ b, children }: { b: BattleView; children?: ReactNode }) {
+  const code = tableCode(b.address);
+  const url = `${window.location.origin}/#/join/${code}`;
+  const [copied, setCopied] = useState("");
+  const copy = (what: string, text: string) => {
+    navigator.clipboard?.writeText(text).then(() => setCopied(what), () => {});
+    setTimeout(() => setCopied(""), 1500);
+  };
+  const left = b.seatCount - b.joined;
+  return (
+    <section className="invite" aria-label="Invite friends">
+      <InviteQr url={url} />
+      <div className="invite-code">
+        <span>Table code</span>
+        <b>{code}</b>
+        <div>
+          <button className="btn sm" onClick={() => copy("code", code)}>
+            {copied === "code" ? "Copied" : "Copy code"}
+          </button>
+          <button className="btn ghost sm" onClick={() => copy("link", url)}>
+            {copied === "link" ? "Copied" : "Copy invite link"}
+          </button>
+        </div>
+      </div>
+      <div className="invite-how">
+        <h2 className="h3">
+          {left} more player{left === 1 ? "" : "s"} can join
+        </h2>
+        <p>
+          Friends type the code on the Play page, open the link or scan the square. They don't need a wallet. The battle starts by itself when all{" "}
+          {b.seatCount} seats are taken.
+        </p>
+        {children}
+      </div>
+    </section>
+  );
+}
+
+function InviteQr({ url }: { url: string }) {
   const svg = useMemo(() => renderSVG(url, { border: 1, blackColor: "#1d1b17", whiteColor: "#fbf7ee" }), [url]);
   return (
     <figure className="qr">
       <div role="img" aria-label="QR code for this table" dangerouslySetInnerHTML={{ __html: svg }} />
-      <figcaption>Scan to join from a phone</figcaption>
     </figure>
   );
 }

@@ -30,6 +30,16 @@ The name comes from [menko](https://en.wikipedia.org/wiki/Menko), the Japanese g
 | Devnet | Solana's test network. Its SOL is free and has no value |
 | Rollup | MagicBlock's fast lane for Solana, where the battle is played |
 
+### Questions people ask
+
+**Will my wallet pop up?** Only if you choose **My wallet** under "Play as", and then once per battle. Guests never see a pop-up.
+
+**Can I see my rival's slam, or copy it?** Yes, slams are open. But you play the call on your own cards. If you're ahead and hold the same card, copying protects your lead. If you're behind, copying won't help, so call something different.
+
+**How many people can play?** Two to four at a table. Bots can fill empty seats, and anyone with the battle's link can watch.
+
+**How many games are there?** Three games (Classic, Crazy and 2 v 2), and each can be played with three packs of cards.
+
 ## Test every feature
 
 Follow this from top to bottom and you will have seen everything. Parts A to C need only a browser.
@@ -41,18 +51,18 @@ Follow this from top to bottom and you will have seen everything. Parts A to C n
 | 1 | Open the [home page](https://menko-eight.vercel.app) and press **Slam it up** or **Slam it down** | The card's value moves with the live price for 10 seconds, then the result |
 | 2 | Press **Play now** and open the packs | A practice battle against a bot |
 | 3 | When the clock starts, press **Up** or **Down** under one of your cards | The card tilts and shows its multiplier, such as ×1.40 |
-| 4 | Wait for the bell | The winner, and a yellow box with the slam that would have been best |
+| 4 | Wait for the bell | The winner, **Why?** (what your cards and your slam each added), and a yellow box with the slam that would have been best |
 
 ### B. Play a real battle as a guest (1 minute, on Solana devnet)
 
 | # | Do this | You should see |
 |---|---|---|
-| 5 | Open [Play](https://menko-eight.vercel.app/#/play), pick a pack, keep **Play a bot**, press **Start the battle** | A test key is made and funded for you, then the table opens |
+| 5 | Open [Play](https://menko-eight.vercel.app/#/play). Leave **Classic**, **Market Mix**, **Me against bots** and **Guest** selected, and press **Start the battle** | A test key is made and funded for you, then the table opens. No wallet pops up, because you're a guest |
 | 6 | Watch the three rounds | One card for you and one for the bot each round, drawn by MagicBlock VRF |
-| 7 | Slam a card | "Waiting for the bell" and a 20-second countdown |
-| 8 | Before the bell, press the three buttons under **Try to cheat** | Each says **Blocked**, with the program's answer and a link to the refused transaction |
+| 7 | Read the line under the title, then slam a card | It says how much you're winning or losing by, and what a right or wrong call does. After the slam: what each 0.01% price move does to your card |
+| 8 | Before the bell, press the three buttons under **While you wait, try to cheat** | Each says **Blocked**, with the program's answer and a link to the refused transaction |
 | 9 | Tap an emoji | It floats up the table, for everyone watching |
-| 10 | Wait for the bell | The result, your best slam, and then **Paid out**. If the bot wins, the pot still comes back to you, because you paid for its seat |
+| 10 | Wait for the bell | The result, **Why?**, your best slam, and then **Paid out**. If the bot wins, the pot still comes back to you, because you paid for its seat |
 
 ![The cheat buttons, with all three attempts blocked](docs/img/cheat.png)
 
@@ -64,7 +74,7 @@ Follow this from top to bottom and you will have seen everything. Parts A to C n
 | 12 | Look at **Check the draw yourself** | Your browser redoes every draw, and each round says **matches** |
 | 13 | Press **Watch the replay** | The battle again, rebuilt from what the chain stored, with the same final totals |
 | 14 | Press **Share on X** | A post with a link that opens the replay. You don't have to send it |
-| 15 | Press **Rematch** | A new battle with the same settings, in one click |
+| 15 | Press **Rematch**, or **← All games** to go back and choose something else | A new battle with the same settings, or the lobby |
 
 ![The result, with the best-slam box and Rematch](docs/img/result.png)
 
@@ -72,32 +82,32 @@ Follow this from top to bottom and you will have seen everything. Parts A to C n
 
 | # | Do this | You should see |
 |---|---|---|
-| 16 | In Play, choose **Invite people**, then **Open the table** | An open table, a **Copy invite link** button and a QR code |
-| 17 | Scan the code with a phone, or open the link in a private window, then tap **Take this seat** | The battle starts on both screens. The second player needs no wallet either |
-| 18 | Slam on both screens | Both show the same cards, prices and winner |
+| 16 | In Play, choose **Me and friends** and 3 players, then press **Open the table** | An open table with a five-character **table code**, an invite link and a QR code |
+| 17 | On a phone or in a private window, open Play, type the code under **Got a friend's code?** and press **Join**. Then tap **Take this seat** | You're both at the table. The second player needs no wallet either. The link and the QR code work too |
+| 18 | One seat is still empty, so press **Fill empty seats with bots** on the first screen. Then slam on both screens | The battle starts, and both screens show the same cards, prices and winner |
 | 19 | Open the link in a third window without sitting down | You can watch the battle live |
 | 20 | Open another table and press **Close the table and refund** | "Cancelled", and the entry goes back to you |
 
-![An open table with its invite link and QR code](docs/img/invite.png)
+![An open table with its code, invite link and QR code](docs/img/invite.png)
 
 ### E. Play with your own wallet (2 minutes)
 
 | # | Do this | You should see |
 |---|---|---|
 | 21 | Set your wallet to Devnet. In Phantom: **Settings → Developer Settings → Testnet Mode**, then Solana Devnet | Your devnet balance |
-| 22 | Press **Connect wallet** and pick Phantom, Solflare, Backpack or another Solana wallet | You go to the lobby, with your wallet at the top |
+| 22 | In Play, under **Play as**, choose **My wallet** and pick Phantom, Solflare, Backpack or another Solana wallet. **Connect wallet** at the top does the same | Your wallet's name and balance under **Play as** |
 | 23 | No test SOL? Click your address, then **Get test SOL** | Your balance goes up |
-| 24 | Start a battle and approve it | **One** approval. After that you slam with no pop-ups |
+| 24 | Press **Start the battle** and approve it | Your wallet opens **once**. After that you slam with no pop-ups |
 | 25 | Win | The pot goes to your wallet, not to the browser's key |
-| 26 | Click your address, then **Disconnect and play as guest** | You're a guest again |
+| 26 | Under **Play as**, choose **Guest** | You're a guest again |
 
 ### F. The other modes
 
 | # | Do this | You should see |
 |---|---|---|
-| 27 | In Play, open **Table options** and choose **Smallest hand (Crazy)** | The lowest hand wins, so you want your slam to fail |
-| 28 | Choose 3 or 4 players, or 5 rounds | A bigger table or longer hands. Bots fill the seats |
-| 29 | With 4 players, choose **2 v 2** | Each pair adds its hands together, and the winning pair splits the pot |
+| 27 | Under **Choose a game**, pick **Crazy** | The smallest hand wins, so you want your slam to go wrong |
+| 28 | Choose 3 or 4 players, or 5 cards each | A bigger table or longer hands |
+| 29 | Pick **2 v 2** | Four players in two teams. Each pair adds its hands together, and the winning pair splits the pot |
 | 30 | Try the **Meme Pack** and **Blue Chips** | Different coins, with their odds shown on the card |
 | 31 | Scroll down in Play | Battles being played, open seats, finished battles to replay, and the leaderboard |
 | 32 | Open [Docs → The slam](https://menko-eight.vercel.app/#/docs/slam) and drag the slider | How a small price move becomes a big swing |

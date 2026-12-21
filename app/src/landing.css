@@ -1084,3 +1084,48 @@
     padding: 0.8rem 1rem;
   }
 }
+.card-sym.long {
+  font-size: 1.3rem;
+}
+.card.lg .card-sym.long {
+  font-size: 1.8rem;
+}
+@media (max-width: 560px) {
+  .cards .card .card-sym.long {
+    font-size: 0.95rem;
+  }
+}
+/* Big tables on wide screens: a full hand fits in one row, buttons included. */
+@media (min-width: 981px) {
+  .table.seats-3:not(.compact) .card {
+    width: 5.9rem;
+    height: 9rem;
+  }
+  .table.seats-4:not(.compact) .card {
+    width: 4.55rem;
+    height: 8.4rem;
+    padding: 0.4rem;
+  }
+  .table.seats-4:not(.compact) .cards {
+    gap: 0.35rem;
+  }
+  .table:is(.seats-3, .seats-4):not(.compact) .card-coin {
+    width: 2.1rem;
+    height: 2.1rem;
+  }
+  .table:is(.seats-3, .seats-4):not(.compact) .card-sym {
+    font-size: 1.05rem;
+  }
+  .table.seats-4:not(.compact) .card-sym.long {
+    font-size: 0.85rem;
+  }
+  .table:is(.seats-3, .seats-4):not(.compact) :is(.card-val, .card-qty) {
+    font-size: 0.72rem;
+  }
+  .table.seats-4:not(.compact) .card-rarity {
+    font-size: 0.5rem;
+  }
+  .table.seats-4:not(.compact) .slam-btns button {
+    font-size: 0.76rem;
+  }
+}

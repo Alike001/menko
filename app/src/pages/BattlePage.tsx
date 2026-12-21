@@ -277,7 +277,7 @@ export function BattlePage({ address, burner }: { address: string; burner: Burne
         {err && <span className="err">{err}</span>}
         {!funded && b.status !== STATUS.PAID && (
           <button className="btn ghost" onClick={() => burner.fund()} disabled={burner.funding}>
-            {burner.funding ? "Getting devnet SOL…" : "Get free test SOL to join in"}
+            {burner.funding ? "Getting devnet SOL…" : b.status === STATUS.DONE ? "Pay out the winner (free)" : "Get free test SOL to join in"}
           </button>
         )}
       </div>

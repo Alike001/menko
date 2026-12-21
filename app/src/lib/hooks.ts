@@ -230,7 +230,7 @@ export function useBattle(address: string, drive: boolean) {
       } catch (e) {
         // Another player's browser often runs the step first; the program rejects the second one.
         const msg = (e as Error).message ?? "";
-        if (!/already|WrongStage|TooEarly|DrawInFlight|600[678]|3007|0x177[678]/.test(msg)) console.warn(step, msg);
+        if (!/already|Unknown action|WrongStage|TooEarly|DrawInFlight|600[678]|3007|0x177[678]/.test(msg)) console.warn(step, msg);
       } finally {
         busy.current = false;
       }

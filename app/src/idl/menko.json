@@ -590,6 +590,363 @@
       ]
     },
     {
+      "name": "delegate_sealed_battle",
+      "docs": [
+        "Move a full sealed battle and its box into the Private Ephemeral Rollup. Anyone can call it."
+      ],
+      "discriminator": [
+        221,
+        8,
+        249,
+        127,
+        169,
+        238,
+        158,
+        2
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "buffer_battle",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  117,
+                  102,
+                  102,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "battle"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                220,
+                37,
+                74,
+                169,
+                139,
+                25,
+                36,
+                29,
+                172,
+                205,
+                169,
+                31,
+                111,
+                32,
+                234,
+                91,
+                46,
+                19,
+                41,
+                128,
+                242,
+                89,
+                107,
+                113,
+                137,
+                94,
+                39,
+                93,
+                121,
+                19,
+                146,
+                35
+              ]
+            }
+          }
+        },
+        {
+          "name": "delegation_record_battle",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "battle"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "delegation_program"
+            }
+          }
+        },
+        {
+          "name": "delegation_metadata_battle",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110,
+                  45,
+                  109,
+                  101,
+                  116,
+                  97,
+                  100,
+                  97,
+                  116,
+                  97
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "battle"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "delegation_program"
+            }
+          }
+        },
+        {
+          "name": "battle",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  116,
+                  116,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "creator"
+              },
+              {
+                "kind": "arg",
+                "path": "seed"
+              }
+            ]
+          }
+        },
+        {
+          "name": "buffer_sealed",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  117,
+                  102,
+                  102,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "sealed"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                220,
+                37,
+                74,
+                169,
+                139,
+                25,
+                36,
+                29,
+                172,
+                205,
+                169,
+                31,
+                111,
+                32,
+                234,
+                91,
+                46,
+                19,
+                41,
+                128,
+                242,
+                89,
+                107,
+                113,
+                137,
+                94,
+                39,
+                93,
+                121,
+                19,
+                146,
+                35
+              ]
+            }
+          }
+        },
+        {
+          "name": "delegation_record_sealed",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "sealed"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "delegation_program"
+            }
+          }
+        },
+        {
+          "name": "delegation_metadata_sealed",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110,
+                  45,
+                  109,
+                  101,
+                  116,
+                  97,
+                  100,
+                  97,
+                  116,
+                  97
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "sealed"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "delegation_program"
+            }
+          }
+        },
+        {
+          "name": "sealed",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  101,
+                  97,
+                  108,
+                  101,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "battle"
+              }
+            ]
+          }
+        },
+        {
+          "name": "owner_program",
+          "address": "FpMg7neoTEQGmwXP4kYzgBMPUdGSCN23xqLM4DMr6314"
+        },
+        {
+          "name": "delegation_program",
+          "address": "DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "creator",
+          "type": "pubkey"
+        },
+        {
+          "name": "seed",
+          "type": "u64"
+        }
+      ]
+    },
+    {
       "name": "join_battle",
       "docs": [
         "Take an empty seat."
@@ -672,6 +1029,71 @@
           "type": "u8"
         }
       ]
+    },
+    {
+      "name": "lock_box",
+      "docs": [
+        "Lock the box: a private permission with no members, so no one can read it. Anyone can call",
+        "it, and a sealed battle can't draw a single card before it is done."
+      ],
+      "discriminator": [
+        234,
+        218,
+        68,
+        13,
+        223,
+        210,
+        56,
+        5
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "signer": true
+        },
+        {
+          "name": "sealed",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  101,
+                  97,
+                  108,
+                  101,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "sealed.battle",
+                "account": "Sealed"
+              }
+            ]
+          }
+        },
+        {
+          "name": "permission",
+          "writable": true
+        },
+        {
+          "name": "ephemeral_vault",
+          "writable": true,
+          "address": "MagicVau1t999999999999999999999999999999999"
+        },
+        {
+          "name": "magic_program",
+          "address": "Magic11111111111111111111111111111111111111"
+        },
+        {
+          "name": "permission_program",
+          "address": "ACLseoPoyC3cBqoUtkbjZ4aDrkurZW86v19pXz2XQnp1"
+        }
+      ],
+      "args": []
     },
     {
       "name": "open_market",
@@ -922,7 +1344,8 @@
       "name": "request_round",
       "docs": [
         "Ask MagicBlock VRF for the next round's pulls. Anyone can call it (players,",
-        "spectators, a crank): it only works when the next round is due."
+        "spectators, a crank): it only works when the next round is due.",
+        "Remaining accounts, sealed battles only: the box's permission."
       ],
       "discriminator": [
         142,
@@ -993,7 +1416,9 @@
       "name": "ring_bell",
       "docs": [
         "Ring the bell: value every card at the live price and pick the winners.",
-        "Remaining accounts: the oracle feed of each asset in the pack (any order)."
+        "In a sealed battle this is also the moment the box opens and every slam becomes public.",
+        "Remaining accounts: the oracle feed of each asset in the pack, plus the box if sealed",
+        "(any order)."
       ],
       "discriminator": [
         21,
@@ -1020,7 +1445,8 @@
     {
       "name": "round_callback",
       "docs": [
-        "VRF callback: deal one card to every seat for this round."
+        "VRF callback: deal one card to every seat for this round.",
+        "Remaining accounts, last round of a sealed battle only: the box."
       ],
       "discriminator": [
         112,
@@ -1066,6 +1492,90 @@
           "type": "u8"
         }
       ]
+    },
+    {
+      "name": "seal_battle",
+      "docs": [
+        "Make a new battle sealed: slams stay hidden until the bell. Only the creator can, and",
+        "only before anyone else joins, so every player knows the rules they sign up for."
+      ],
+      "discriminator": [
+        174,
+        199,
+        231,
+        149,
+        55,
+        228,
+        124,
+        61
+      ],
+      "accounts": [
+        {
+          "name": "creator",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "battle"
+          ]
+        },
+        {
+          "name": "battle",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  116,
+                  116,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "battle.creator",
+                "account": "Battle"
+              },
+              {
+                "kind": "account",
+                "path": "battle.seed",
+                "account": "Battle"
+              }
+            ]
+          }
+        },
+        {
+          "name": "sealed",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  101,
+                  97,
+                  108,
+                  101,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "battle"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
     },
     {
       "name": "set_session",
@@ -1132,7 +1642,8 @@
     {
       "name": "settle",
       "docs": [
-        "Commit the finished (or voided) battle back to Solana and release it from the ER."
+        "Commit the finished (or voided) battle back to Solana and release it from the ER.",
+        "Remaining accounts, sealed battles only: the box."
       ],
       "discriminator": [
         175,
@@ -1207,6 +1718,71 @@
           "type": "u8"
         }
       ]
+    },
+    {
+      "name": "slam_sealed",
+      "docs": [
+        "The same move in a sealed battle. The battle only shows that the seat has slammed; the",
+        "card, the direction and the price go into the box, which nobody can read before the bell.",
+        "Remaining accounts: the oracle feed of the slammed card's asset."
+      ],
+      "discriminator": [
+        148,
+        118,
+        129,
+        134,
+        199,
+        163,
+        14,
+        243
+      ],
+      "accounts": [
+        {
+          "name": "caller",
+          "signer": true
+        },
+        {
+          "name": "battle",
+          "writable": true
+        },
+        {
+          "name": "sealed",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  101,
+                  97,
+                  108,
+                  101,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "battle"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "seat",
+          "type": "u8"
+        },
+        {
+          "name": "card",
+          "type": "u8"
+        },
+        {
+          "name": "direction",
+          "type": "u8"
+        }
+      ]
     }
   ],
   "accounts": [
@@ -1234,6 +1810,19 @@
         91,
         198,
         200
+      ]
+    },
+    {
+      "name": "Sealed",
+      "discriminator": [
+        136,
+        236,
+        70,
+        159,
+        197,
+        204,
+        216,
+        136
       ]
     },
     {
@@ -1409,6 +1998,16 @@
       "code": 6020,
       "name": "NotSeatOwner",
       "msg": "Only the player in this seat can do that"
+    },
+    {
+      "code": 6021,
+      "name": "BadSealedBox",
+      "msg": "This battle keeps slams sealed until the bell: the sealed box is missing or wrong"
+    },
+    {
+      "code": 6022,
+      "name": "BoxNotLocked",
+      "msg": "The sealed box is not locked yet"
     }
   ],
   "types": [
@@ -1859,6 +2458,54 @@
                 4
               ]
             }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Sealed",
+      "docs": [
+        "The box that keeps every slam of a sealed battle until the bell. On the Private Ephemeral",
+        "Rollup its permission is private with no members: nobody can read it, the players included."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "battle",
+            "type": "pubkey"
+          },
+          {
+            "name": "slams",
+            "docs": [
+              "What each player slammed."
+            ],
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "Slam"
+                  }
+                },
+                4
+              ]
+            }
+          },
+          {
+            "name": "secret",
+            "docs": [
+              "Second half of the last VRF output. It decides the bots' slams, so it stays here too."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                16
+              ]
+            }
+          },
+          {
+            "name": "bump",
+            "type": "u8"
           }
         ]
       }

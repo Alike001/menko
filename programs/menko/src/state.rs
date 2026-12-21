@@ -61,6 +61,8 @@ pub mod dir {
     pub const NONE: u8 = 0;
     pub const UP: u8 = 1;
     pub const DOWN: u8 = 2;
+    /// The seat has slammed, but what it chose stays in the battle's `Sealed` box until the bell.
+    pub const SEALED: u8 = 3;
 }
 
 /// The one move each seat makes in the slam window: pick a card, call its price up or down.
@@ -99,6 +101,8 @@ pub mod mode {
     pub const NORMAL: u8 = 0;
     /// Lowest total wins.
     pub const CRAZY: u8 = 1;
+    /// Flag on top of the mode: slams stay hidden until the bell (Private Ephemeral Rollup).
+    pub const SEALED: u8 = 2;
 }
 
 pub mod teams {
@@ -159,6 +163,29 @@ pub struct Battle {
     /// Optional session key per seat. It can slam for the seat and nothing else: entries,
     /// refunds and winnings only ever move to and from the seat owner.
     pub sessions: [Pubkey; MAX_SEATS],
+}
+
+impl Battle {
+    pub fn is_sealed(&self) -> bool {
+        self.mode & mode::SEALED != 0
+    }
+    /// The mode without the sealed flag: `mode::NORMAL` or `mode::CRAZY`.
+    pub fn base_mode(&self) -> u8 {
+        self.mode & !mode::SEALED
+    }
+}
+
+/// The box that keeps every slam of a sealed battle until the bell. On the Private Ephemeral
+/// Rollup its permission is private with no members: nobody can read it, the players included.
+#[account]
+#[derive(InitSpace)]
+pub struct Sealed {
+    pub battle: Pubkey,
+    /// What each player slammed.
+    pub slams: [Slam; MAX_SEATS],
+    /// Second half of the last VRF output. It decides the bots' slams, so it stays here too.
+    pub secret: [u8; 16],
+    pub bump: u8,
 }
 
 /// Holds every entry. Lives on Solana and is never delegated.

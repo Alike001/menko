@@ -6,7 +6,12 @@
 //! (or the lowest, in Crazy mode) takes the pot. Entries never leave a vault on Solana
 //! that is never delegated; the result is committed back to Solana before anyone is paid.
 use anchor_lang::prelude::*;
+use ephemeral_rollups_sdk::access_control::{
+    instructions::CreateEphemeralPermissionCpi,
+    structs::{EphemeralMembersArgs, EphemeralPermission},
+};
 use ephemeral_rollups_sdk::anchor::{commit, delegate, ephemeral, vrf, vrf_callback};
+use ephemeral_rollups_sdk::consts::{EPHEMERAL_VAULT_ID, MAGIC_PROGRAM_ID, PERMISSION_PROGRAM_ID};
 use ephemeral_rollups_sdk::cpi::DelegateConfig;
 use ephemeral_rollups_sdk::ephem::MagicIntentBundleBuilder;
 use ephemeral_rollups_sdk::vrf::{
@@ -29,6 +34,7 @@ declare_id!("FpMg7neoTEQGmwXP4kYzgBMPUdGSCN23xqLM4DMr6314");
 pub const PACK_SEED: &[u8] = b"pack";
 pub const BATTLE_SEED: &[u8] = b"battle";
 pub const VAULT_SEED: &[u8] = b"vault";
+pub const SEALED_SEED: &[u8] = b"sealed";
 
 /// MagicBlock's devnet ER validators (Asia, Europe, US). A battle can't be handed to anyone else.
 pub const ER_VALIDATORS: [Pubkey; 3] = [
@@ -36,6 +42,9 @@ pub const ER_VALIDATORS: [Pubkey; 3] = [
     pubkey!("MEUGGrYPxKk17hCr7wpT6s8dtNokZj5U2L57vjYMS8e"),
     pubkey!("MUS3hc9TCw4cGC12vHNoYcCGzJG1txjgQLZWVoeNHNd"),
 ];
+
+/// MagicBlock's devnet Private Ephemeral Rollup (runs inside a TEE). Sealed battles only go here.
+pub const PRIVATE_VALIDATOR: Pubkey = pubkey!("MTEWGuqxUpYZGFJQcp8tLN7x5v9BSeoFHYWQQ3n3xzo");
 
 const PROGRAM_IDENTITY: Pubkey = program_identity_pubkey(&crate::ID);
 
@@ -177,13 +186,59 @@ pub mod menko {
         Ok(())
     }
 
+    /// Make a new battle sealed: slams stay hidden until the bell. Only the creator can, and
+    /// only before anyone else joins, so every player knows the rules they sign up for.
+    pub fn seal_battle(ctx: Context<SealBattle>) -> Result<()> {
+        let b = &mut ctx.accounts.battle;
+        require!(b.status == status::OPEN && b.joined == 1 && !b.is_sealed(), MenkoError::WrongStage);
+        b.mode |= mode::SEALED;
+        let sealed = &mut ctx.accounts.sealed;
+        sealed.battle = b.key();
+        sealed.bump = ctx.bumps.sealed;
+        // The box pays for its own lock (its permission account) once it is on the rollup.
+        anchor_lang::system_program::transfer(
+            CpiContext::new(
+                ctx.accounts.system_program.key(),
+                anchor_lang::system_program::Transfer {
+                    from: ctx.accounts.creator.to_account_info(),
+                    to: sealed.to_account_info(),
+                },
+            ),
+            ephemeral_rollups_sdk::ephemeral_accounts::rent(EphemeralPermission::size_of(1) as u32),
+        )?;
+        Ok(())
+    }
+
+    /// Move a full sealed battle and its box into the Private Ephemeral Rollup. Anyone can call it.
+    pub fn delegate_sealed_battle(
+        ctx: Context<DelegateSealedBattle>,
+        creator: Pubkey,
+        seed: u64,
+    ) -> Result<()> {
+        {
+            require_keys_eq!(*ctx.accounts.battle.owner, crate::ID, MenkoError::WrongStage);
+            let data = ctx.accounts.battle.try_borrow_data()?;
+            let b = Battle::try_deserialize(&mut &data[..])?;
+            require!(b.status == status::FULL && b.is_sealed(), MenkoError::WrongStage);
+        }
+        let config = || DelegateConfig { validator: Some(PRIVATE_VALIDATOR), ..Default::default() };
+        let battle = ctx.accounts.battle.key();
+        ctx.accounts.delegate_battle(
+            &ctx.accounts.payer,
+            &[BATTLE_SEED, creator.as_ref(), &seed.to_le_bytes()],
+            config(),
+        )?;
+        ctx.accounts.delegate_sealed(&ctx.accounts.payer, &[SEALED_SEED, battle.as_ref()], config())?;
+        Ok(())
+    }
+
     /// Move a full battle into the Ephemeral Rollup. Anyone can call it.
     pub fn delegate_battle(ctx: Context<DelegateBattle>, creator: Pubkey, seed: u64) -> Result<()> {
         {
             require_keys_eq!(*ctx.accounts.battle.owner, crate::ID, MenkoError::WrongStage);
             let data = ctx.accounts.battle.try_borrow_data()?;
             let b = Battle::try_deserialize(&mut &data[..])?;
-            require!(b.status == status::FULL, MenkoError::WrongStage);
+            require!(b.status == status::FULL && !b.is_sealed(), MenkoError::WrongStage);
         }
         let validator = ctx.remaining_accounts.first().ok_or(MenkoError::UnknownValidator)?.key();
         require!(ER_VALIDATORS.contains(&validator), MenkoError::UnknownValidator);
@@ -252,8 +307,29 @@ pub mod menko {
 
     // ─────────────────────────── Ephemeral Rollup ───────────────────────────
 
+    /// Lock the box: a private permission with no members, so no one can read it. Anyone can call
+    /// it, and a sealed battle can't draw a single card before it is done.
+    pub fn lock_box(ctx: Context<LockBox>) -> Result<()> {
+        if !ctx.accounts.permission.data_is_empty() {
+            return Ok(());
+        }
+        let sealed = &ctx.accounts.sealed;
+        CreateEphemeralPermissionCpi {
+            permissioned_account: sealed.to_account_info(),
+            permission: ctx.accounts.permission.to_account_info(),
+            payer: sealed.to_account_info(),
+            vault: ctx.accounts.ephemeral_vault.to_account_info(),
+            magic_program: ctx.accounts.magic_program.to_account_info(),
+            permission_program: ctx.accounts.permission_program.to_account_info(),
+            args: EphemeralMembersArgs { is_private: true, members: vec![] },
+        }
+        .invoke_signed(&[&[SEALED_SEED, sealed.battle.as_ref(), &[sealed.bump]]])?;
+        Ok(())
+    }
+
     /// Ask MagicBlock VRF for the next round's pulls. Anyone can call it (players,
     /// spectators, a crank): it only works when the next round is due.
+    /// Remaining accounts, sealed battles only: the box's permission.
     pub fn request_round(ctx: Context<RequestRound>, client_seed: u8) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
         let b = &mut ctx.accounts.battle;
@@ -278,6 +354,25 @@ pub mod menko {
         caller_seed[8] = round;
         caller_seed[9] = nonce;
 
+        let battle = b.key();
+        let mut accounts_metas = vec![SerializableAccountMeta {
+            pubkey: battle,
+            is_signer: false,
+            is_writable: true,
+        }];
+        if b.is_sealed() {
+            let sealed = sealed_address(&battle);
+            require_locked(&sealed, ctx.remaining_accounts.first())?;
+            // Half of the last draw decides the bots' slams: it goes straight into the box.
+            if round + 1 == b.rounds {
+                accounts_metas.push(SerializableAccountMeta {
+                    pubkey: sealed,
+                    is_signer: false,
+                    is_writable: true,
+                });
+            }
+        }
+
         let ix = create_request_randomness_ix_const(
             RequestRandomnessParams {
                 payer: ctx.accounts.payer.key(),
@@ -285,11 +380,7 @@ pub mod menko {
                 callback_program_id: crate::ID,
                 callback_discriminator: instruction::RoundCallback::DISCRIMINATOR.to_vec(),
                 caller_seed,
-                accounts_metas: Some(vec![SerializableAccountMeta {
-                    pubkey: ctx.accounts.battle.key(),
-                    is_signer: false,
-                    is_writable: true,
-                }]),
+                accounts_metas: Some(accounts_metas),
                 callback_args: Some(vec![round, nonce]),
             },
             PROGRAM_IDENTITY,
@@ -299,8 +390,9 @@ pub mod menko {
     }
 
     /// VRF callback: deal one card to every seat for this round.
-    pub fn round_callback(
-        ctx: Context<RoundCallback>,
+    /// Remaining accounts, last round of a sealed battle only: the box.
+    pub fn round_callback<'info>(
+        ctx: Context<'info, RoundCallback<'info>>,
         randomness: [u8; 32],
         round: u8,
         nonce: u8,
@@ -323,6 +415,13 @@ pub mod menko {
             b.pulls[seat][round as usize] = pick_item(&b.items[..b.item_count as usize], roll);
         }
         b.randomness[round as usize] = randomness;
+        if b.is_sealed() && round + 1 == b.rounds {
+            let mut sealed = open_box(&b.key(), ctx.remaining_accounts)?;
+            sealed.secret.copy_from_slice(&randomness[16..]);
+            sealed.exit(&crate::ID)?;
+            // Published at the bell, when it can no longer help anyone.
+            b.randomness[round as usize][16..].fill(0);
+        }
         b.round = round + 1;
         b.vrf_pending = 0;
         let now = Clock::get()?.unix_timestamp;
@@ -346,7 +445,9 @@ pub mod menko {
         b.open_prices = snapshot_prices(b, ctx.remaining_accounts, now)?;
         let last = b.randomness[b.rounds as usize - 1];
         for seat in 0..b.seat_count as usize {
-            if b.is_bot[seat] {
+            if b.is_bot[seat] && b.is_sealed() {
+                b.slams[seat].dir = dir::SEALED;
+            } else if b.is_bot[seat] {
                 let (card, dir) = bot_slam(last[16 + seat], b.rounds);
                 let price = b.open_prices[b.pulls[seat][card as usize] as usize];
                 b.slams[seat] = Slam { card, dir, price };
@@ -367,29 +468,35 @@ pub mod menko {
         card: u8,
         direction: u8,
     ) -> Result<()> {
-        let now = Clock::get()?.unix_timestamp;
         let b = &mut ctx.accounts.battle;
-        require!(b.status == status::MARKET && now < b.bell_at, MenkoError::WrongStage);
-        let s = seat as usize;
-        require!(
-            s < b.seat_count as usize
-                && !b.is_bot[s]
-                && can_play(b, s, &ctx.accounts.caller.key())
-                && card < b.rounds
-                && (direction == dir::UP || direction == dir::DOWN)
-                && b.slams[s].dir == dir::NONE,
-            MenkoError::BadSlam
-        );
-        let asset = b.items[b.pulls[s][card as usize] as usize].asset;
-        let feed = ctx.remaining_accounts.first().ok_or(MenkoError::MissingPriceFeed)?;
-        let price = read_price(asset, feed, now)?;
-        b.slams[s] = Slam { card, dir: direction, price };
-        emit!(Slammed { battle: b.key(), seat, card, direction, price });
+        require!(!b.is_sealed(), MenkoError::BadSealedBox);
+        let slam = check_slam(b, seat, card, direction, &ctx.accounts.caller.key(), ctx.remaining_accounts)?;
+        b.slams[seat as usize] = slam;
+        emit!(Slammed { battle: b.key(), seat, card, direction, price: slam.price });
+        Ok(())
+    }
+
+    /// The same move in a sealed battle. The battle only shows that the seat has slammed; the
+    /// card, the direction and the price go into the box, which nobody can read before the bell.
+    /// Remaining accounts: the oracle feed of the slammed card's asset.
+    pub fn slam_sealed<'info>(
+        ctx: Context<'info, SlamSealed<'info>>,
+        seat: u8,
+        card: u8,
+        direction: u8,
+    ) -> Result<()> {
+        let b = &mut ctx.accounts.battle;
+        require!(b.is_sealed(), MenkoError::BadSealedBox);
+        let slam = check_slam(b, seat, card, direction, &ctx.accounts.caller.key(), ctx.remaining_accounts)?;
+        ctx.accounts.sealed.slams[seat as usize] = slam;
+        b.slams[seat as usize].dir = dir::SEALED;
         Ok(())
     }
 
     /// Ring the bell: value every card at the live price and pick the winners.
-    /// Remaining accounts: the oracle feed of each asset in the pack (any order).
+    /// In a sealed battle this is also the moment the box opens and every slam becomes public.
+    /// Remaining accounts: the oracle feed of each asset in the pack, plus the box if sealed
+    /// (any order).
     pub fn ring_bell<'info>(ctx: Context<'info, MarketStep<'info>>) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
         let b = &mut ctx.accounts.battle;
@@ -397,6 +504,10 @@ pub mod menko {
         require!(now >= b.bell_at, MenkoError::TooEarly);
         let prices = snapshot_prices(b, ctx.remaining_accounts, now)?;
         b.bell_prices = prices;
+        if b.is_sealed() {
+            let sealed = open_box(&b.key(), ctx.remaining_accounts)?;
+            reveal(b, &sealed);
+        }
 
         let n = b.seat_count as usize;
         let mut values = [0u64; MAX_SEATS];
@@ -418,7 +529,7 @@ pub mod menko {
             *value = total;
         }
         b.values = values;
-        b.winner_mask = winners(&values, n, b.mode, b.teams);
+        b.winner_mask = winners(&values, n, b.base_mode(), b.teams);
         b.status = status::DONE;
         emit!(BellRung { battle: b.key(), values, winner_mask: b.winner_mask });
         Ok(())
@@ -448,15 +559,20 @@ pub mod menko {
     }
 
     /// Commit the finished (or voided) battle back to Solana and release it from the ER.
-    pub fn settle(ctx: Context<Settle>) -> Result<()> {
+    /// Remaining accounts, sealed battles only: the box.
+    pub fn settle<'info>(ctx: Context<'info, Settle<'info>>) -> Result<()> {
         let st = ctx.accounts.battle.status;
         require!(st == status::DONE || st == status::VOID, MenkoError::WrongStage);
+        let mut accounts = vec![ctx.accounts.battle.to_account_info()];
+        if ctx.accounts.battle.is_sealed() {
+            accounts.push(open_box(&ctx.accounts.battle.key(), ctx.remaining_accounts)?.to_account_info());
+        }
         MagicIntentBundleBuilder::new(
             ctx.accounts.payer.to_account_info(),
             ctx.accounts.magic_context.to_account_info(),
             ctx.accounts.magic_program.to_account_info(),
         )
-        .commit_and_undelegate(&[ctx.accounts.battle.to_account_info()])
+        .commit_and_undelegate(&accounts)
         .build_and_invoke()?;
         Ok(())
     }
@@ -467,6 +583,70 @@ pub mod menko {
 /// The seat's owner, or the session key the owner chose for this battle.
 fn can_play(b: &Battle, seat: usize, who: &Pubkey) -> bool {
     b.seats[seat] == *who || (b.sessions[seat] != Pubkey::default() && b.sessions[seat] == *who)
+}
+
+fn sealed_address(battle: &Pubkey) -> Pubkey {
+    Pubkey::find_program_address(&[SEALED_SEED, battle.as_ref()], &crate::ID).0
+}
+
+/// Finds this battle's box among the accounts passed in.
+fn open_box<'info>(battle: &Pubkey, accounts: &'info [AccountInfo<'info>]) -> Result<Account<'info, Sealed>> {
+    let want = sealed_address(battle);
+    let info = accounts.iter().find(|a| a.key() == want).ok_or(MenkoError::BadSealedBox)?;
+    Account::try_from(info)
+}
+
+/// The box must be private on the rollup, with no one on its reader list.
+fn require_locked(sealed: &Pubkey, permission: Option<&AccountInfo>) -> Result<()> {
+    let info = permission.ok_or(MenkoError::BoxNotLocked)?;
+    require_keys_eq!(info.key(), EphemeralPermission::find_pda(sealed).0, MenkoError::BoxNotLocked);
+    require_keys_eq!(*info.owner, PERMISSION_PROGRAM_ID, MenkoError::BoxNotLocked);
+    let data = info.try_borrow_data()?;
+    let p = EphemeralPermission::from_bytes(&data).map_err(|_| MenkoError::BoxNotLocked)?;
+    require!(p.private, MenkoError::BoxNotLocked);
+    Ok(())
+}
+
+/// Every rule of a slam, shared by open and sealed battles.
+fn check_slam(
+    b: &Battle,
+    seat: u8,
+    card: u8,
+    direction: u8,
+    caller: &Pubkey,
+    feeds: &[AccountInfo],
+) -> Result<Slam> {
+    let now = Clock::get()?.unix_timestamp;
+    require!(b.status == status::MARKET && now < b.bell_at, MenkoError::WrongStage);
+    let s = seat as usize;
+    require!(
+        s < b.seat_count as usize
+            && !b.is_bot[s]
+            && can_play(b, s, caller)
+            && card < b.rounds
+            && (direction == dir::UP || direction == dir::DOWN)
+            && b.slams[s].dir == dir::NONE,
+        MenkoError::BadSlam
+    );
+    let asset = b.items[b.pulls[s][card as usize] as usize].asset;
+    let feed = feeds.first().ok_or(MenkoError::MissingPriceFeed)?;
+    Ok(Slam { card, dir: direction, price: read_price(asset, feed, now)? })
+}
+
+/// Copy the box into the battle: the players' slams, the bots' slams and the rest of the last draw.
+fn reveal(b: &mut Battle, sealed: &Sealed) {
+    b.randomness[b.rounds as usize - 1][16..].copy_from_slice(&sealed.secret);
+    for seat in 0..b.seat_count as usize {
+        if b.slams[seat].dir != dir::SEALED {
+            continue;
+        }
+        b.slams[seat] = if b.is_bot[seat] {
+            let (card, dir) = bot_slam(sealed.secret[seat], b.rounds);
+            Slam { card, dir, price: b.open_prices[b.pulls[seat][card as usize] as usize] }
+        } else {
+            sealed.slams[seat]
+        };
+    }
 }
 
 fn take_seat(b: &mut Battle, seat: u8, owner: Pubkey, bot: bool) -> Result<()> {
@@ -653,6 +833,70 @@ pub struct DelegateBattle<'info> {
 }
 
 #[derive(Accounts)]
+pub struct SealBattle<'info> {
+    #[account(mut)]
+    pub creator: Signer<'info>,
+    #[account(
+        mut,
+        has_one = creator,
+        seeds = [BATTLE_SEED, battle.creator.as_ref(), &battle.seed.to_le_bytes()],
+        bump = battle.bump
+    )]
+    pub battle: Box<Account<'info, Battle>>,
+    #[account(
+        init,
+        payer = creator,
+        space = 8 + Sealed::INIT_SPACE,
+        seeds = [SEALED_SEED, battle.key().as_ref()],
+        bump
+    )]
+    pub sealed: Account<'info, Sealed>,
+    pub system_program: Program<'info, System>,
+}
+
+#[delegate]
+#[derive(Accounts)]
+#[instruction(creator: Pubkey, seed: u64)]
+pub struct DelegateSealedBattle<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    /// CHECK: the battle PDA; its state is checked in the handler before delegation.
+    #[account(mut, del, seeds = [BATTLE_SEED, creator.as_ref(), &seed.to_le_bytes()], bump)]
+    pub battle: UncheckedAccount<'info>,
+    /// CHECK: the battle's box; the seeds tie it to the battle.
+    #[account(mut, del, seeds = [SEALED_SEED, battle.key().as_ref()], bump)]
+    pub sealed: UncheckedAccount<'info>,
+}
+
+#[derive(Accounts)]
+pub struct LockBox<'info> {
+    pub payer: Signer<'info>,
+    #[account(mut, seeds = [SEALED_SEED, sealed.battle.as_ref()], bump = sealed.bump)]
+    pub sealed: Account<'info, Sealed>,
+    /// CHECK: the box's permission; the Permission Program checks it when it creates it.
+    #[account(mut, address = EphemeralPermission::find_pda(&sealed.key()).0)]
+    pub permission: UncheckedAccount<'info>,
+    /// CHECK: MagicBlock's rent vault on the rollup.
+    #[account(mut, address = EPHEMERAL_VAULT_ID)]
+    pub ephemeral_vault: UncheckedAccount<'info>,
+    /// CHECK: fixed program id.
+    #[account(address = MAGIC_PROGRAM_ID)]
+    pub magic_program: UncheckedAccount<'info>,
+    /// CHECK: fixed program id.
+    #[account(address = PERMISSION_PROGRAM_ID)]
+    pub permission_program: UncheckedAccount<'info>,
+}
+
+#[derive(Accounts)]
+pub struct SlamSealed<'info> {
+    pub caller: Signer<'info>,
+    #[account(mut)]
+    pub battle: Box<Account<'info, Battle>>,
+    #[account(mut, seeds = [SEALED_SEED, battle.key().as_ref()], bump = sealed.bump)]
+    pub sealed: Account<'info, Sealed>,
+}
+
+#[derive(Accounts)]
 pub struct Payout<'info> {
     pub caller: Signer<'info>,
     #[account(
@@ -780,6 +1024,27 @@ mod tests {
             let (card, d) = bot_slam(byte, 3);
             assert!(card < 3 && (d == dir::UP || d == dir::DOWN));
         }
+    }
+
+    #[test]
+    fn the_bell_opens_the_box() {
+        let mut b = Battle::try_deserialize_unchecked(&mut &[0u8; 8 + Battle::INIT_SPACE][..]).unwrap();
+        (b.seat_count, b.rounds, b.mode) = (3, 2, mode::CRAZY | mode::SEALED);
+        b.is_bot[1] = true;
+        b.open_prices[0] = 77;
+        b.slams[0].dir = dir::SEALED;
+        b.slams[1].dir = dir::SEALED;
+        let mine = Slam { card: 1, dir: dir::DOWN, price: 42 };
+        let mut sealed = Sealed { battle: b.pack, slams: [Slam::default(); MAX_SEATS], secret: [3; 16], bump: 0 };
+        sealed.slams[0] = mine;
+        reveal(&mut b, &sealed);
+        assert_eq!(b.slams[0], mine);
+        // 3 = card 1, down, at the price when the window opened.
+        assert_eq!(b.slams[1], Slam { card: 1, dir: dir::DOWN, price: 77 });
+        // The seat that never slammed stays that way.
+        assert_eq!(b.slams[2], Slam::default());
+        assert_eq!(b.randomness[1][16..], [3; 16]);
+        assert_eq!(b.base_mode(), mode::CRAZY);
     }
 
     #[test]

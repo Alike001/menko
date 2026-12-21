@@ -44,4 +44,8 @@ pub enum MenkoError {
     CannotCancel,
     #[msg("Only the player in this seat can do that")]
     NotSeatOwner,
+    #[msg("This battle keeps slams sealed until the bell: the sealed box is missing or wrong")]
+    BadSealedBox,
+    #[msg("The sealed box is not locked yet")]
+    BoxNotLocked,
 }

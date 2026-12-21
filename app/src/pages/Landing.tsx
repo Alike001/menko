@@ -77,9 +77,9 @@ const FAQ: [string, string][] = [
   ["Is this real money?", "No. Menko runs on Solana devnet, where SOL is free and worth nothing. A mainnet version would first need a security audit and legal review."],
   ["Is it luck or skill?", "Both. The cards you pull are luck. Which card you slam, which way and when is your call, and it often decides the battle."],
   ["Can the bots cheat?", "No. A bot draws from the same random number as you, and even its slam comes from that draw. The battle page redoes the maths in front of you."],
-  ["Can I see my rival's slam, or copy it?", "Yes, slams are open. But you play the call on your own cards. If you're ahead and hold the same card, copying protects your lead. If you're behind, copying won't help, so call something different."],
+  ["Can my rival see or copy my slam?", "No. They see that you slammed, but not which card or which way. Every slam comes out together at the bell. MagicBlock's private rollup keeps them hidden until then."],
   ["How many people can play?", "Two to four at a table. Share your table's five-character code with friends, and fill any empty seat with a bot."],
-  ["What if something breaks mid-battle?", "If the draw or the prices stop for three minutes, anyone can void the battle and every entry goes back to its player."],
+  ["What if something breaks mid-battle?", "If a battle stops moving for three minutes, anyone can void the battle and every entry goes back to its player."],
   ["Why does my wallet only ask once?", "When you sit down you approve one transaction. It pays your seat and lets this browser slam for that seat only. It can't move your funds."],
 ];
 
@@ -167,7 +167,7 @@ export function Landing({ burner }: { burner: Burner }) {
               <Card size="sm" item={card(4, 5e6, 1)} price={raw(4)} />
             </div>
             <h3>Slam</h3>
-            <p>You get 20 seconds and one move. Slam a card, call it up or down, and its real price move counts ×1000.</p>
+            <p>You get 20 seconds and one move. Slam a card, call it up or down, and its real price move counts ×1000. Nobody sees your pick.</p>
           </li>
           <li>
             <div className="ill" aria-hidden>
@@ -192,6 +192,43 @@ export function Landing({ burner }: { burner: Burner }) {
           <p className="small">
             A slammed card can't fall below zero or go above ×3. <a href="#/docs/slam">Try the maths in the docs</a>
           </p>
+        </div>
+      </section>
+
+      <section className="wrap band">
+        <h2 className="big-h">Nobody can copy your slam</h2>
+        <p className="band-lede">
+          Your pick goes into a sealed box on MagicBlock's private rollup. Your rival can't open it, and neither can this website. The bell opens it for everyone at once.
+        </p>
+        <div className="secret">
+          <figure>
+            <div className="ill" aria-hidden>
+              <Card size="sm" item={card(0, 0.25, 0)} price={raw(0)} slam={demo(1, 0)} />
+              <Card size="sm" item={card(3, 60, 0)} price={raw(3)} />
+            </div>
+            <figcaption>
+              <b>What you see</b> Your slam, and which way you called it.
+            </figcaption>
+          </figure>
+          <figure>
+            <div className="ill" aria-hidden>
+              <Card size="sm" item={card(0, 0.25, 0)} price={raw(0)} />
+              <Card size="sm" item={card(3, 60, 0)} price={raw(3)} />
+              <span className="seat-sealed">slam sealed</span>
+            </div>
+            <figcaption>
+              <b>What your rival sees</b> Your cards, and that you've slammed one of them.
+            </figcaption>
+          </figure>
+          <figure>
+            <div className="ill" aria-hidden>
+              <Card size="sm" item={card(0, 0.25, 0)} price={raw(0)} slam={demo(1, 0)} />
+              <Card size="sm" item={card(4, 5e6, 1)} price={raw(4)} slam={demo(2, 4)} />
+            </div>
+            <figcaption>
+              <b>At the bell</b> Every slam comes out, and anyone can check it.
+            </figcaption>
+          </figure>
         </div>
       </section>
 
@@ -268,8 +305,8 @@ export function Landing({ burner }: { burner: Burner }) {
             <div>
               <h3>Still not sure? Try to cheat.</h3>
               <p>
-                During a real battle you can press a button to slam twice, slam a rival's card or ring the bell early. The program refuses, and
-                shows you its answer on chain. Afterwards, replay the whole battle from what Solana stored.
+                During a real battle you can press a button to peek at the slams, slam twice, slam a rival's card or ring the bell early. You get refused
+                every time, and you see the answer. Afterwards, replay the whole battle from what Solana stored.
               </p>
             </div>
             <a className="btn big" href="#/play">
@@ -282,7 +319,7 @@ export function Landing({ burner }: { burner: Burner }) {
       <section className="wrap band">
         <h2 className="big-h">Fast where you play, safe where it pays</h2>
         <p className="band-lede">
-          Solana holds the money. A MagicBlock Ephemeral Rollup runs the table, so slams land in a second or two with no fees and no pop-ups.
+          Solana holds the money. MagicBlock's private rollup runs the table, so slams stay secret and land in a second or two, with no fees and no pop-ups.
         </p>
         <div className="flow">
           <div className="lane">
@@ -291,13 +328,13 @@ export function Landing({ burner }: { burner: Burner }) {
           </div>
           <span className="pipe" aria-hidden />
           <div className="lane hot">
-            <h3>Ephemeral Rollup</h3>
+            <h3>Private rollup</h3>
             <ul>
               <li>
                 <b>VRF</b> deals every card
               </li>
               <li>
-                <b>Your slam</b> locks a price
+                <b>Your slam</b> is sealed until the bell
               </li>
               <li>
                 <b>Pricing Oracle</b> values the hands

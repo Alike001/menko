@@ -80,6 +80,7 @@ export function Table({ b, quotes, compact, onJoin, onSlam }: Props) {
             {b.teams === 1 && <div className="team-tag">{s < 2 ? "Team A" : "Team B"}</div>}
             <header className="seat-head">
               <span className="seat-name">{seatName(b, s)}</span>
+              {!final && b.slams[s].dir !== 0 && b.sealed && <span className="seat-sealed">{mine ? "slammed" : "slam sealed"}</span>}
               {ahead && <span className="seat-lead">{b.mode === 1 ? "lowest" : "ahead"}</span>}
             </header>
             <div className="seat-total" aria-live="polite">

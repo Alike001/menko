@@ -26,7 +26,7 @@ export const isCode = (s: string) => s.length === LENGTH;
  */
 export async function findByCode(code: string): Promise<BattleView | null> {
   let failed: unknown;
-  for (const where of ["open", "live", "done"] as const) {
+  for (const where of ["open", "private", "live", "done"] as const) {
     try {
       const hit = (await battlesIn(where)).find((b) => tableCode(b.address) === code);
       if (hit) return hit;

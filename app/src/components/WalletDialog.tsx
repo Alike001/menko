@@ -25,6 +25,8 @@ export function WalletDialog({ burner }: { burner: Burner }) {
   const { wallets, wallet, select, connect, disconnect, connecting, connected } = useWallet();
   const [picked, setPicked] = useState<string | null>(null);
   const [err, setErr] = useState("");
+  /** The wallet hasn't answered for a while: usually it's locked and its window didn't open. */
+  const [quiet, setQuiet] = useState(false);
   const found = wallets.filter((w) => w.readyState === WalletReadyState.Installed || w.readyState === WalletReadyState.Loadable);
 
   useEffect(() => {
@@ -44,12 +46,38 @@ export function WalletDialog({ burner }: { burner: Burner }) {
       setPicked(null);
       toGame();
     } else if (!connecting) {
-      connect().catch(() => {
+      connect().catch((e) => {
         setPicked(null);
-        setErr("The wallet didn't connect. Unlock it and try again.");
+        setErr(
+          /reject|denied|cancel|closed/i.test(`${e?.message} ${e?.error?.message}`)
+            ? `You closed ${picked}'s request. Press ${picked} to try again.`
+            : `${picked} didn't connect. Unlock it, then press ${picked} again.`,
+        );
       });
     }
   }, [picked, wallet, connected, connecting, connect]);
+
+  useEffect(() => {
+    setQuiet(false);
+    if (!picked) return;
+    const t = setTimeout(() => setQuiet(true), 6000);
+    return () => clearTimeout(t);
+  }, [picked]);
+
+  // The wallet library ignores a second connect while the first one hangs, so ask the wallet itself.
+  // Once it says yes, a reload picks the connection up without another prompt.
+  const askAgain = () => {
+    const w = wallets.find((x) => x.adapter.name === picked)?.adapter as { wallet?: { features?: Record<string, { connect?: () => Promise<unknown> }> } } | undefined;
+    const ask = w?.wallet?.features?.["standard:connect"]?.connect;
+    if (!ask) return window.location.reload();
+    ask().then(
+      () => {
+        toGame();
+        setTimeout(() => window.location.reload(), 600);
+      },
+      () => setErr(`${picked} said no, or was closed. Try again, or pick another wallet.`),
+    );
+  };
 
   const fund = async () => {
     setErr("");
@@ -103,9 +131,9 @@ export function WalletDialog({ burner }: { burner: Burner }) {
                 {found.map((w) => (
                   <li key={w.adapter.name}>
                     <button
-                      disabled={connecting}
                       onClick={() => {
                         setErr("");
+                        if (picked === w.adapter.name) return askAgain();
                         select(w.adapter.name);
                         setPicked(w.adapter.name);
                       }}
@@ -130,6 +158,16 @@ export function WalletDialog({ burner }: { burner: Burner }) {
               </ul>
             )}
           </>
+        )}
+        {quiet && picked && !isWallet && (
+          <div className="wallet-wait" role="status">
+            <p>
+              <b>{picked} hasn't answered yet.</b> Click its icon at the top of your browser, unlock it, and approve Menko there.
+            </p>
+            <button className="btn sm" onClick={askAgain}>
+              Ask {picked} again
+            </button>
+          </div>
         )}
         {err && <p className="err">{err}</p>}
         <p className="devnet-note">

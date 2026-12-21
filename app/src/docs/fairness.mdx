@@ -14,7 +14,7 @@ Bots use the same bytes in the same way.
 
 ## Try to cheat
 
-After you slam, three buttons appear under the table: slam again, slam a rival's card, or ring the bell early. Each one sends a real transaction to the live program. You see its answer and a link to the refused transaction.
+After you slam, four buttons appear under the table: peek at the slams, slam again, slam a rival's card, or ring the bell early. The first asks the private rollup for the box with the slams. The others send real transactions to the live program. You see the answer each time.
 
 ## What stops cheating
 
@@ -23,11 +23,13 @@ After you slam, three buttons appear under the table: slam again, slam a rival's
 | Change the odds mid-battle | The odds are copied into the battle when it's created |
 | Replay or swap a draw | Each draw is tied to its round and a one-time number; anything else is ignored |
 | Feed in a fake price | The program checks the price account, its owner, the coin, and that it's under 30 seconds old |
+| Read a slam before the bell | The box has no readers. The rollup hides it and every transaction that touched it |
+| Work out a bot's slam early | The random bytes behind it are in the box too, until the bell |
 | Slam twice, or for someone else | One slam per seat, only by its owner or session key |
 | Send the pot somewhere else | The program pays only the seats recorded in the battle |
 | Move the table to a rigged server | Only MagicBlock's own devnet validators are accepted |
 
-Our end-to-end script tries nine attacks on devnet and stops if any of them works. The links are in the [README](https://github.com/Alike001/menko#proof-on-devnet).
+A second script plays a sealed battle and sends in spies: a visitor, a signed-in stranger, the rival and the player who slammed. It also checks that the same spies *can* read the public parts, so the test means something. Our end-to-end script tries nine attacks on devnet and stops if any of them works. The links are in the [README](https://github.com/Alike001/menko#proof-on-devnet).
 
 ## Replays
 
@@ -35,7 +37,7 @@ The battle account keeps every card, slam, and the prices at the start of the sl
 
 ## What you still have to trust
 
-- MagicBlock's rollup validator, VRF and price oracle while the table is being played.
+- MagicBlock's rollup validator, VRF and price oracle while the table is being played, and its secure hardware to keep the box shut.
 - Whoever holds the program's upgrade key, which today is the developer.
 - Code that hasn't been audited.
 

@@ -11,6 +11,7 @@ import {
   fillWithBots,
   cancelOrRefund,
   joinBattle,
+  layerOf,
   mySeat as seatOf,
   react,
   slam,
@@ -36,7 +37,7 @@ function phase(b: BattleView, nowSec: number, canSlam: boolean): { title: string
     const left = b.seatCount - b.joined;
     return { title: "Waiting for players", sub: `${left} seat${left === 1 ? "" : "s"} left · pot ${pot} SOL` };
   }
-  if (b.status === S.FULL && b.layer === "solana") return { title: "Table full", sub: "Moving the table onto the fast lane (a MagicBlock Ephemeral Rollup)…" };
+  if (b.status === S.FULL && b.layer === "solana") return { title: "Table full", sub: b.sealed ? "Moving to a private MagicBlock rollup, so nobody can see anyone's slam…" : "Moving the table onto the fast lane (a MagicBlock Ephemeral Rollup)…" };
   if ((b.status === S.FULL || b.status === S.PULLING) && b.round < b.rounds) {
     if (b.vrfPending) return { title: `Round ${b.round + 1} of ${b.rounds}`, sub: "Tearing the packs open: MagicBlock VRF is drawing every seat's card" };
     const wait = Math.max(0, Math.ceil(b.nextAt - nowSec));
@@ -50,7 +51,9 @@ function phase(b: BattleView, nowSec: number, canSlam: boolean): { title: string
       sub:
         (canSlam
           ? "Call its price up or down. From then on its real move counts ×1000."
-          : "Slammed cards move ×1000 with the live price.") + (b.mode === 1 ? " Crazy mode: the lowest hand wins." : ""),
+          : b.sealed
+            ? "Slams are sealed. They all come out at the bell."
+            : "Slammed cards move ×1000 with the live price.") + (b.mode === 1 ? " Crazy mode: the lowest hand wins." : ""),
       clock: left,
     };
   }
@@ -165,7 +168,7 @@ export function BattlePage({ address, replay: autoReplay, burner }: { address: s
     setErr("");
     setBusy("Slamming…");
     try {
-      const sent = await slam(b, seat, card, dir);
+      const sent = await slam(b, seat, card, dir, quotes[b.items[b.pulls[seat][card]].asset]?.raw);
       note(`You slammed ${ASSETS[b.items[b.pulls[seat][card]].asset].symbol}, calling it ${dir === 1 ? "up" : "down"}`, sent);
       await refresh();
     } catch {
@@ -226,7 +229,7 @@ export function BattlePage({ address, replay: autoReplay, burner }: { address: s
   return (
     <main className="page battle">
       <a className="back" href="#/play">
-        ← All games
+        <span aria-hidden>←</span> All games
       </a>
       <div className="battle-head">
         <div>
@@ -249,7 +252,7 @@ export function BattlePage({ address, replay: autoReplay, burner }: { address: s
         <div className="pot">
           <span>Pot</span>
           <b>{pot} SOL</b>
-          <small>{b.layer === "er" ? "Playing on the rollup" : "On Solana"}</small>
+          <small>{b.layer === "er" ? (b.sealed ? "Slams are sealed" : "Playing on the rollup") : "On Solana"}</small>
         </div>
       </div>
 
@@ -372,9 +375,10 @@ export function BattlePage({ address, replay: autoReplay, burner }: { address: s
             {log.map((l) => (
               <li key={l.at + l.text}>
                 <span>{l.text}</span>
-                {l.sent && (
+                {l.sent?.shut && <span className="muted">private</span>}
+                {l.sent && !l.sent.shut && (
                   <a href={explorerTx(l.sent.sig, l.sent.layer)} target="_blank" rel="noreferrer">
-                    {l.sent.layer === "er" ? "rollup tx" : "solana tx"} ↗
+                    {l.sent.layer === "solana" ? "solana tx" : "rollup tx"} ↗
                   </a>
                 )}
               </li>
@@ -382,7 +386,7 @@ export function BattlePage({ address, replay: autoReplay, burner }: { address: s
           </ol>
           <p className="small">
             Battle account:{" "}
-            <a href={explorerAccount(b.address, b.layer)} target="_blank" rel="noreferrer">
+            <a href={explorerAccount(b.address, b.layer === "solana" ? "solana" : layerOf(b))} target="_blank" rel="noreferrer">
               {b.address.slice(0, 6)}…{b.address.slice(-6)} ↗
             </a>
           </p>

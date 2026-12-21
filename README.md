@@ -17,7 +17,8 @@ Menko is a one-minute card battle for 2 to 4 players.
 1. Everyone at the table opens the **same pack** at the same moment.
 2. Every card is an amount of a **real coin**, worth its real price right now. A "0.25 SOL" card is worth whatever 0.25 SOL is worth.
 3. You get one move, the **slam**: pick a card and call its price up or down. From then on its real price move counts 1,000 times.
-4. When the bell rings, the biggest hand **takes the whole pot**. The house keeps nothing.
+4. Your slam is **sealed**: nobody can see or copy it until the bell.
+5. When the bell rings, every slam is shown and the biggest hand **takes the whole pot**. The house keeps nothing.
 
 The name comes from [menko](https://en.wikipedia.org/wiki/Menko), the Japanese game where you slam your card down to win your friend's.
 
@@ -29,12 +30,13 @@ The name comes from [menko](https://en.wikipedia.org/wiki/Menko), the Japanese g
 | Pot | Everyone's entry added together |
 | Devnet | Solana's test network. Its SOL is free and has no value |
 | Rollup | MagicBlock's fast lane for Solana, where the battle is played |
+| Sealed | Hidden from everyone until the bell, using MagicBlock's private rollup |
 
 ### Questions people ask
 
 **Will my wallet pop up?** Only if you choose **My wallet** under "Play as", and then once per battle. Guests never see a pop-up.
 
-**Can I see my rival's slam, or copy it?** Yes, slams are open. But you play the call on your own cards. If you're ahead and hold the same card, copying protects your lead. If you're behind, copying won't help, so call something different.
+**Can I see my rival's slam, or copy it?** No. You see **slam sealed** next to their name and nothing else. All the slams come out together at the bell. If MagicBlock's private rollup is ever down, new battles are played in the open instead, and no **sealed** label shows.
 
 **How many people can play?** Two to four at a table. Bots can fill empty seats, and anyone with the battle's link can watch.
 
@@ -59,22 +61,22 @@ Follow this from top to bottom and you will have seen everything. Parts A to C n
 |---|---|---|
 | 5 | Open [Play](https://menko-eight.vercel.app/#/play). Leave **Classic**, **Market Mix**, **Me against bots** and **Guest** selected, and press **Start the battle** | A test key is made and funded for you, then the table opens. No wallet pops up, because you're a guest |
 | 6 | Watch the three rounds | One card for you and one for the bot each round, drawn by MagicBlock VRF |
-| 7 | Read the line under the title, then slam a card | It says how much you're winning or losing by, and what a right or wrong call does. After the slam: what each 0.01% price move does to your card |
-| 8 | Before the bell, press the three buttons under **While you wait, try to cheat** | Each says **Blocked**, with the program's answer and a link to the refused transaction |
+| 7 | Read the line under the title, then slam a card | It says how much you're winning or losing by, and what a right or wrong call does. After the slam: what each 0.01% price move does to your card. The bot shows only **slam sealed** |
+| 8 | Before the bell, press the four buttons under **While you wait, try to cheat** | Each says **Blocked**. "Peek at the slams" asks the private rollup for the sealed box and gets nothing; the other three show the program's answer |
 | 9 | Tap an emoji | It floats up the table, for everyone watching |
-| 10 | Wait for the bell | The result, **Why?**, your best slam, and then **Paid out**. If the bot wins, the pot still comes back to you, because you paid for its seat |
+| 10 | Wait for the bell | The bot's slam appears on its card. Then the result, **Why?**, your best slam, and then **Paid out**. If the bot wins, the pot still comes back to you, because you paid for its seat |
 
-![The cheat buttons, with all three attempts blocked](docs/img/cheat.png)
+![The cheat buttons, with all four attempts blocked](docs/img/cheat.png)
 
 ### C. Check it and play again
 
 | # | Do this | You should see |
 |---|---|---|
-| 11 | Scroll to **What just happened** | Each move your browser sent, linked to Solana Explorer |
+| 11 | Scroll to **What just happened** | Each move your browser sent, linked to Solana Explorer. Moves that touched the sealed box say **private**: the rollup shows those to nobody. For a "rollup tx", Explorer first asks to use MagicBlock's server: press **Connect** |
 | 12 | Look at **Check the draw yourself** | Your browser redoes every draw, and each round says **matches** |
 | 13 | Press **Watch the replay** | The battle again, rebuilt from what the chain stored, with the same final totals |
 | 14 | Press **Share on X** | A post with a link that opens the replay. You don't have to send it |
-| 15 | Press **Rematch**, or **← All games** to go back and choose something else | A new battle with the same settings, or the lobby |
+| 15 | Press **Rematch**, or **All games** at the top to go back and choose something else | A new battle with the same settings, or the lobby |
 
 ![The result, with the best-slam box and Rematch](docs/img/result.png)
 
@@ -84,7 +86,7 @@ Follow this from top to bottom and you will have seen everything. Parts A to C n
 |---|---|---|
 | 16 | In Play, choose **Me and friends** and 3 players, then press **Open the table** | An open table with a five-character **table code**, an invite link and a QR code |
 | 17 | On a phone or in a private window, open Play, type the code under **Got a friend's code?** and press **Join**. Then tap **Take this seat** | You're both at the table. The second player needs no wallet either. The link and the QR code work too |
-| 18 | One seat is still empty, so press **Fill empty seats with bots** on the first screen. Then slam on both screens | The battle starts, and both screens show the same cards, prices and winner |
+| 18 | One seat is still empty, so press **Fill empty seats with bots** on the first screen. Then slam on both screens | The battle starts, and both screens show the same cards. Each of you sees only your own slam. At the bell, both screens show every slam and the same winner |
 | 19 | Open the link in a third window without sitting down | You can watch the battle live |
 | 20 | Open another table and press **Close the table and refund** | "Cancelled", and the entry goes back to you |
 
@@ -114,7 +116,7 @@ Follow this from top to bottom and you will have seen everything. Parts A to C n
 | 33 | Press the speaker at the top | Sound on or off |
 | 34 | Open the site on a phone | Everything works there too, with all your slam buttons on one screen |
 
-One feature can't be tested by hand: if MagicBlock's randomness or prices stop for three minutes, anyone can void the battle and every entry is refunded.
+One feature can't be tested by hand: if a battle stops moving for three minutes, anyone can void it and every entry is refunded. `scripts/frozen.ts` does this on devnet with battles we left stuck on purpose, and the other player got the full entry back.
 
 ## If something goes wrong
 
@@ -123,6 +125,7 @@ One feature can't be tested by hand: if MagicBlock's randomness or prices stop f
 | "The test-SOL faucet is busy" | Wait a minute and try again. If you use a wallet, you can also get devnet SOL from [faucet.solana.com](https://faucet.solana.com) |
 | The same message, again and again | One internet connection gets 6 top-ups an hour, so many private windows can use them up. Keep playing in the same browser instead. Running locally? Check that `FUNDER_SECRET` is set, its wallet has SOL, and restart `npm run dev` |
 | Your wallet shows 0 SOL | It's probably on Mainnet. Switch it to Devnet |
+| "Phantom hasn't answered yet" | Phantom is locked or its window didn't open. Click its icon at the top of your browser, unlock it, then press **Ask Phantom again** |
 | Your wallet isn't in the list | Refresh after installing it. On a phone, open Menko inside the wallet app's browser |
 | You cancelled the approval | Nothing was sent. Press the button again |
 | You missed the 20-second slam | The battle still finishes. Your cards count at their normal value |
@@ -143,23 +146,26 @@ Pack-battle sites are popular, and their players don't trust them. Reviews of on
 
 ```mermaid
 flowchart LR
-  A[Sit down<br/>entry goes to the vault] --> B[Table moves<br/>to the rollup]
+  A[Sit down<br/>entry goes to the vault] --> B[Table moves to the<br/>private rollup]
   B --> C[Rounds<br/>VRF deals the cards]
-  C --> D[Slam<br/>20 seconds]
-  D --> E[Bell<br/>oracle prices]
+  C --> D[Slam, sealed<br/>20 seconds]
+  D --> E[Bell<br/>slams shown, oracle prices]
   E --> F[Result goes back<br/>to Solana]
   F --> G[Vault pays<br/>the winner]
 ```
 
-The entries wait in a vault that never leaves Solana. Only the table moves to the rollup.
+The entries wait in a vault that never leaves Solana. Only the table and its sealed box move to the rollup.
 
 | MagicBlock product | Used for | Code |
 |---|---|---|
 | Ephemeral Rollups | Pulls, slams, reactions and the bell, with no fees or pop-ups | `delegate_battle`, `settle` |
+| **Private Ephemeral Rollup** | Keeping every slam secret until the bell | `seal_battle`, `lock_box`, `slam_sealed` |
 | VRF, inside the rollup | Every card, and every bot's slam | `request_round`, `round_callback` |
 | Pricing Oracle | Slam and bell prices from 13 live feeds | `oracle.rs` |
 
 Session keys are our own, inside the program (`set_session`): your wallet approves once, and your browser's key can then slam for that seat only.
+
+**Sealed slams.** Each battle has a box, a small account that holds the slams. On the private rollup its permission is private with **no members**, so the rollup shows it to nobody, not even the player who slammed. The program refuses to deal a card until that lock is on. The battle itself stays public, so anyone can still watch. Bots are sealed too: half of the last VRF draw decides their slam, and that half goes straight into the box. At the bell the program opens the box, copies the slams and the missing half into the battle, and everything can be checked again.
 
 **The slam:** `value × (1 ± 1000 × price move)`, kept between 0 and 3×. Why 1,000? We measured the feeds: over 20 seconds SOL, BTC and ETH typically moved 0.02–0.04% (`scripts/volatility.mjs`). Without the boost the market would almost never change a result.
 
@@ -169,7 +175,39 @@ Session keys are our own, inside the program (`set_session`): your wallet approv
 
 Program: [`FpMg7neoTEQGmwXP4kYzgBMPUdGSCN23xqLM4DMr6314`](https://explorer.solana.com/address/FpMg7neoTEQGmwXP4kYzgBMPUdGSCN23xqLM4DMr6314?cluster=devnet)
 
-One full battle with two human players and a bot (`FCW5zbtbHNugrYnqWyjGpyb2UKJ8fw2XkDQpSP9sD82C`), from `scripts/e2e.ts`. Player 2 signs once; a session key that holds no SOL makes their slam.
+### A sealed battle, with spies
+
+`scripts/sealed.ts` played this battle ([`GTu3vxqdvX7t8ZcLZenFwBj2rZgnLLsJCgh4BLdkX4UV`](https://explorer.solana.com/address/GTu3vxqdvX7t8ZcLZenFwBj2rZgnLLsJCgh4BLdkX4UV?cluster=devnet)) on MagicBlock's private rollup. After the slams and before the bell, four different viewers tried to read them: a visitor, a signed-in stranger, the rival, and the player who slammed.
+
+| What they tried | On the sealed box | On the public battle, as a control |
+|---|---|---|
+| Read the account | nothing | works |
+| Read it in a batch with others | nothing | works |
+| List the program's accounts | missing from the list | listed |
+| Open the transaction | nothing | works |
+| Listen for live updates (one spy) | 0 heard | 2 heard |
+
+The spy also saved every transaction it could open and searched them after the bell. The random bytes for rounds 1 and 2, which are public, were in there. The secret half of round 3, which decides the bot's slam, was not.
+
+| Step | Where | Link |
+|---|---|---|
+| Create, seal, join and add a bot | Solana | [transaction](https://explorer.solana.com/tx/5gsicXjhXpneLmcYiw88xzGbu7JGQY5GUWRZV2EFLQx4QXSCBJqSh7uqijnTQZRDy2xsv34FxMjEBwFq1MSijkdH?cluster=devnet) |
+| Move the battle and its box to the private rollup | Solana | [transaction](https://explorer.solana.com/tx/VmsPNNdQurfE7TKusfHueUHKzi89QhMsxiFf1z2WR5ycpUB8RAkM8TKHe2egousEPWwdaUKKarj7vS36zLsn8dU?cluster=devnet) |
+| `lock_box` | Private rollup | hidden |
+| `request_round 1` | Private rollup | [transaction](https://explorer.solana.com/tx/5hQft9fD4SpejuA38fr3vnUGxyKD6z7WSHgycy5m22xUZn2XFW846oEAqsJsnUp9ht8uU2E57tJnGY5RafjNx4iq?cluster=custom&customUrl=https%3A%2F%2Fdevnet-tee.magicblock.app) |
+| `request_round 2` | Private rollup | [transaction](https://explorer.solana.com/tx/5pdLShreQtXdjE9DxceiVuGF1ktwJLurSxup9xDU5J6fyJF2EkkEPTemB7NkffwbrZWWDPSXzrwURh14VhAqbDQj?cluster=custom&customUrl=https%3A%2F%2Fdevnet-tee.magicblock.app) |
+| `request_round 3` | Private rollup | [transaction](https://explorer.solana.com/tx/4Q4x3tCHSgQJpr9GU4gsuaXa7t67Ys8NmC34H28eeaGkDgos8wA6n2Rtm1y3rD3UnUDxnUknRPiHZ2Bp5Dt54vqc?cluster=custom&customUrl=https%3A%2F%2Fdevnet-tee.magicblock.app) |
+| `open_market` | Private rollup | [transaction](https://explorer.solana.com/tx/5pGgotg4K3jSUtsWvZU8PwMXhfQnNHzWMeJiMqmqDywebTR1PixfgMdTFKRNeG9vHVj7Bnmq9XnVX1MqnPW9UC3x?cluster=custom&customUrl=https%3A%2F%2Fdevnet-tee.magicblock.app) |
+| `slam_sealed`, twice | Private rollup | hidden |
+| `ring_bell` | Private rollup | hidden: it opened the box |
+| `settle` | Private rollup | hidden: it carried the box |
+| `payout` | Solana | [transaction](https://explorer.solana.com/tx/2SfbFHpmshjGehEQ2PXAowRGyVbdwppifH1PDxPiqmiteKE7euhTx4xuwPjip1QFxg1HrgH7oAhXU7XbgqpFtWra?cluster=devnet) |
+
+"Hidden" means the private rollup won't show that transaction to anyone, because it touched the box. The program also refused to deal a card before the box was locked (`BoxNotLocked`).
+
+### Every step of an open battle
+
+One full battle with two human players and a bot (`FCW5zbtbHNugrYnqWyjGpyb2UKJ8fw2XkDQpSP9sD82C`), from `scripts/e2e.ts`. This one is played in the open, so every step has a public link. Player 2 signs once; a session key that holds no SOL makes their slam.
 
 | # | Step | Where | Link |
 |---|---|---|---|
@@ -203,12 +241,12 @@ The same script tries to cheat, and fails if any of these 9 attacks is accepted:
 
 - A session key can slam for its seat in one battle. It can't spend, redirect winnings or play another seat.
 - Payout only works on Solana, after the rollup has committed the battle back.
-- The table can only be delegated to MagicBlock's three devnet validators, and draws only come from MagicBlock's VRF queue.
+- An open table can only be delegated to MagicBlock's three devnet validators, a sealed one only to its private validator, and draws only come from MagicBlock's VRF queue.
 - Odds are copied into the battle at creation, so they can't change mid-game.
 - Prices are checked for account, owner, feed id, sign and age (30 seconds at most).
-- If VRF or the oracle stalls for three minutes, anyone can void the battle and every entry is refunded.
+- If a battle stops moving for three minutes, anyone can void it and every entry is refunded.
 
-**Limits.** Devnet only and not audited. The abandon path hasn't been exercised on a live stall. Practice mode draws cards in your browser and is labelled as such; only its prices are live.
+**Limits.** Devnet only and not audited. Sealed slams rely on MagicBlock's secure hardware (a TEE) and its operator to keep the box shut, and on us not changing the program. The seat, the time of a slam and the cards are public; only the choice is hidden. Practice mode draws cards in your browser and is labelled as such; only its prices are live.
 
 ## Test it locally
 
@@ -255,7 +293,8 @@ They go in `app/.env.local`. [`app/.env.example`](app/.env.example) lists them a
 | `FUNDER_SECRET` | For guest play and **Get test SOL** | Secret key of the devnet wallet that hands out test SOL, as a list of 64 numbers. `npm run setup` fills it in | none |
 | `BASE_RPC` | No | Solana devnet address used by the faucet | `https://rpc.magicblock.app/devnet` |
 | `VITE_BASE_RPC` | No | Solana devnet address used by the browser. Visitors can see it, so don't put a private API key in it | `https://rpc.magicblock.app/devnet` |
-| `VITE_ER_RPC` | No | MagicBlock rollup the battle runs on | `https://devnet-eu.magicblock.app` |
+| `VITE_PRIVATE_RPC` | No | MagicBlock private rollup that sealed battles run on | `https://devnet-tee.magicblock.app` |
+| `VITE_ER_RPC` | No | MagicBlock rollup for open battles and live prices | `https://devnet-eu.magicblock.app` |
 | `VITE_ER_VALIDATOR` | No | The validator behind that rollup. Change both together | `MEUGGrYPxKk17hCr7wpT6s8dtNokZj5U2L57vjYMS8e` |
 
 Never commit `.env.local` (git already ignores it), and never use a wallet that holds real money.
@@ -268,7 +307,9 @@ These play on devnet with the same test wallet, so do steps 2 and 3 first. They 
 cd ../scripts
 npm install
 KEYPAIR=../dev.keypair.json npx tsx e2e.ts eu      # a full battle plus 9 cheat attempts
+KEYPAIR=../dev.keypair.json npx tsx sealed.ts      # a sealed battle, with spies trying to read the slams
 KEYPAIR=../dev.keypair.json npx tsx cancel.ts      # the refund path
+KEYPAIR=../dev.keypair.json npx tsx frozen.ts      # voids and refunds your battles that got stuck, if any
 ```
 
 `KEYPAIR` is the wallet file that pays. `BASE_RPC` works here too, and defaults to `https://api.devnet.solana.com`.

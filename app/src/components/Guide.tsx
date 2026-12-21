@@ -51,10 +51,11 @@ export function coach(b: BattleView, seat: number, values: number[], canSlam: bo
     const where = gap < 0.01 ? `${who} level.` : `${who} ${winning ? "winning" : "losing"} by ${fmtUsd(gap)}.`;
     return crazy
       ? `${where} The smallest hand wins, so pick a card and call its price wrong. A wrong call shrinks it.`
-      : `${where} Pick one card. Will its price go up or down before the clock ends? A right call makes the card grow, a wrong one shrinks it.`;
+      : `${where} Pick one card. Will its price go up or down before the clock ends? A right call makes the card grow, a wrong one shrinks it.${b.sealed ? " Rivals can't see your pick." : ""}`;
   }
   const sl = b.slams[seat];
   if (!sl.dir) return "You didn't slam, so your cards count at their normal price.";
+  if (sl.card < 0) return "Your slam is in. It's sealed, and it comes out at the bell.";
   const idx = b.pulls[seat][sl.card];
   const sym = ASSETS[b.items[idx].asset].symbol;
   const [good, bad] = sl.dir === 1 ? ["rises", "falls"] : ["falls", "rises"];
@@ -62,6 +63,7 @@ export function coach(b: BattleView, seat: number, values: number[], canSlam: bo
     (s) => sideOf(b, s) !== sideOf(b, seat) && b.slams[s].dir === sl.dir && b.pulls[s][b.slams[s].card] === idx,
   );
   const base = `You called ${sym} ${sl.dir === 1 ? "up" : "down"}. Every 0.01% it ${good} adds 10% to your card. Every 0.01% it ${bad} takes 10% off.`;
+  if (b.sealed) return `${base} Nobody else can see your call until the bell.`;
   return twin === undefined ? base : `${base} ${seatName(b, twin)} made the same call on the same card, so those two nearly cancel out. The other cards decide it.`;
 }
 

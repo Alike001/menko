@@ -199,16 +199,14 @@ export function useBattle(address: string, drive: boolean) {
     }
   }, [address]);
 
-  // Poll (fallback) + ER websocket (fast path).
+  // Poll (fallback) + rollup websocket (fast path).
   useEffect(() => {
     refresh();
     const t = setInterval(refresh, 1500);
-    const stop = watchEr(address, (b) => setBattle(b));
-    return () => {
-      clearInterval(t);
-      stop();
-    };
+    return () => clearInterval(t);
   }, [address, refresh]);
+  const sealed = battle?.sealed;
+  useEffect(() => (sealed === undefined ? undefined : watchEr(address, sealed, (b) => setBattle(b))), [address, sealed]);
 
   // Driver.
   useEffect(() => {
@@ -242,10 +240,10 @@ export function useBattle(address: string, drive: boolean) {
 }
 
 const STEP_TEXT: Record<Step, (b: BattleView) => string> = {
-  delegate: () => "Battle moved into the Ephemeral Rollup",
-  request_round: (b) => `Asked VRF for round ${b.round + 1}`,
+  delegate: (b) => (b.sealed ? "Battle moved into the private rollup" : "Battle moved into the rollup"),
+  request_round: (b) => (b.sealed && b.round === 0 ? "Locked the slam box and asked VRF for round 1" : `Asked VRF for round ${b.round + 1}`),
   open_market: () => "Slam window opened at live prices",
-  ring_bell: () => "Bell rung: cards valued at live prices",
+  ring_bell: (b) => (b.sealed ? "Bell rung: the box opened and every slam came out" : "Bell rung: cards valued at live prices"),
   settle: () => "Result committed back to Solana",
   payout: () => "Pot paid out from the vault",
   refund: () => "Entries refunded",

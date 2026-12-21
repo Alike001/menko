@@ -2,22 +2,36 @@
 
 ## The short version
 
-Solana holds the money. A MagicBlock Ephemeral Rollup runs the table. The pot never enters the rollup.
+Solana holds the money. A MagicBlock Private Ephemeral Rollup runs the table and keeps the slams secret. The pot never enters the rollup.
 
 | Step | Where | Instruction |
 |---|---|---|
 | Sit down, add bots | Solana | `create_battle`, `join_battle`, `add_bot` |
+| Make the table sealed | Solana | `seal_battle` |
 | Name a session key (wallet players) | Solana | `set_session` |
-| Move the table to the rollup | Solana | `delegate_battle` |
+| Move the table and its box to the private rollup | Solana | `delegate_sealed_battle` |
+| Lock the box | Private rollup | `lock_box` |
 | Deal each round | Rollup + VRF | `request_round`, `round_callback` |
-| Open the window, slam, ring the bell | Rollup + Pricing Oracle | `open_market`, `slam`, `ring_bell` |
+| Open the window, slam, ring the bell | Rollup + Pricing Oracle | `open_market`, `slam_sealed`, `ring_bell` |
 | Reactions | Rollup | `react` |
 | Write the result back | Rollup to Solana | `settle` |
 | Pay the winner, or refund | Solana | `payout`, `cancel_battle` |
 
 ## Why it needs a rollup
 
-A battle has up to five draws, four slams, a bell and a stream of reactions, all inside a minute. On the rollup these have no fees and no pop-ups. On our devnet runs in Europe, a VRF draw took about 2 seconds and a slam 1 to 2 seconds.
+A battle has up to five draws, four slams, a bell and a stream of reactions, all inside a minute. On the rollup these have no fees and no pop-ups. On our devnet runs, a VRF draw took about 2 seconds and a slam 1 to 2 seconds.
+
+## How a slam stays secret
+
+Everything about a battle is public except the slams. Those go into a separate small account, the **box**.
+
+1. The box moves to MagicBlock's Private Ephemeral Rollup, which runs inside secure hardware.
+2. The program locks it: a private permission with **no members**. Nobody can read the box or open a transaction that touched it, not even the player who slammed. Your browser remembers your own slam so it can show it to you.
+3. The program won't deal a card until the lock is on.
+4. A bot's slam comes from half of the last random draw. That half goes straight into the box too, so nobody can work it out early.
+5. At the bell the program opens the box and copies everything into the battle. From then on anyone can check it.
+
+If the private rollup is down when you start, the battle uses an ordinary rollup instead and slams are open (`delegate_battle`, `slam`).
 
 ## One transaction to start
 
@@ -38,6 +52,7 @@ Every step is open to anyone once it's due. Any open browser with a little test 
 |---|---|---|
 | `Pack` | Cards and odds. Can't be edited | No |
 | `Battle` | Seats, draws, slams, prices, result | Yes |
+| `Sealed` (the box) | Slams, and half of the last draw, until the bell | Yes, locked |
 | `Vault` | The pot | Never |
 
 The program is [`FpMg7neoTEQGmwXP4kYzgBMPUdGSCN23xqLM4DMr6314`](https://explorer.solana.com/address/FpMg7neoTEQGmwXP4kYzgBMPUdGSCN23xqLM4DMr6314?cluster=devnet) on devnet. The [source is on GitHub](https://github.com/Alike001/menko).

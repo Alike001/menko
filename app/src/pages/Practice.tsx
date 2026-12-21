@@ -32,7 +32,7 @@ function draw(): number {
 }
 
 const fresh = (): BattleView => ({
-  address: "practice", layer: "er", seed: "0", creator: "", pack: HOUSE_PACKS[0].address, entryLamports: 0,
+  address: "practice", layer: "er", sealed: false, seed: "0", creator: "", pack: HOUSE_PACKS[0].address, entryLamports: 0,
   mode: 0, teams: 0, seatCount: 2, rounds: ROUNDS, joined: 2, status: STATUS.PULLING,
   seats: [me.publicKey.toBase58(), "bot"], isBot: [false, true], items: ITEMS, totalWeight: 100,
   pulls: [Array(5).fill(NO_PULL), Array(5).fill(NO_PULL)], round: 0, vrfPending: 0, vrfRequestedAt: 0, randomness: [],

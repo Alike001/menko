@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { renderSVG } from "uqr";
 import { fmtUsd } from "../lib/assets";
-import { explorerTx, tryCheat, type BattleView, type Cheat, type CheatResult } from "../lib/chain";
+import { explorerTx, layerOf, tryCheat, type BattleView, type Cheat, type CheatResult } from "../lib/chain";
 import { tableCode } from "../lib/code";
 import { bestSlam } from "../lib/whatif";
 
@@ -30,6 +30,7 @@ export function BestSlamNote({ b, seat, won }: { b: BattleView; seat: number; wo
 }
 
 const CHEATS: [Cheat, string][] = [
+  ["peek", "Peek at the slams"],
   ["twice", "Slam a second time"],
   ["rival", "Slam a rival's card"],
   ["bell", "Ring the bell early"],
@@ -47,10 +48,10 @@ export function CheatPanel({ b, seat }: { b: BattleView; seat: number }) {
     <section className="cheats" aria-label="Try to cheat">
       <div>
         <h2 className="h3">While you wait, try to cheat</h2>
-        <p>Just for fun, and safe: your slam stays as it is. Each button sends a real cheating transaction, and the program should refuse it.</p>
+        <p>Just for fun, and safe: your slam stays as it is. Each button makes a real attempt, and it should be refused.</p>
       </div>
       <ul>
-        {CHEATS.map(([c, label]) => {
+        {CHEATS.filter(([c]) => b.sealed || c !== "peek").map(([c, label]) => {
           const r = out[c];
           return (
             <li key={c}>
@@ -64,7 +65,7 @@ export function CheatPanel({ b, seat }: { b: BattleView; seat: number }) {
                     {r.blocked && <b>Blocked. </b>}
                     {r.text}{" "}
                     {r.sig && (
-                      <a href={explorerTx(r.sig, "er")} target="_blank" rel="noreferrer">
+                      <a href={explorerTx(r.sig, layerOf(b))} target="_blank" rel="noreferrer">
                         See it ↗
                       </a>
                     )}

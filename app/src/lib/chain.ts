@@ -11,17 +11,24 @@ import {
   VersionedTransaction,
   type AccountMeta,
 } from "@solana/web3.js";
+import { ed25519 } from "@noble/curves/ed25519.js";
 import bs58 from "bs58";
 import idl from "../idl/menko.json";
 import { ASSETS } from "./assets";
 
 export const PROGRAM_ID = new PublicKey(idl.address);
 export const DELEGATION_PROGRAM = new PublicKey("DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh");
+const PERMISSION_PROGRAM = new PublicKey("ACLseoPoyC3cBqoUtkbjZ4aDrkurZW86v19pXz2XQnp1");
+const MAGIC_PROGRAM = new PublicKey("Magic11111111111111111111111111111111111111");
+const EPHEMERAL_VAULT = new PublicKey("MagicVau1t999999999999999999999999999999999");
 const EPHEMERAL_VRF_QUEUE = new PublicKey("5hBR571xnXppuCPveTrctfTU7tJLSN94nq7kv7FRK5Tc");
 
 export const BASE_RPC = import.meta.env.VITE_BASE_RPC ?? "https://rpc.magicblock.app/devnet";
 export const ER_RPC = import.meta.env.VITE_ER_RPC ?? "https://devnet-eu.magicblock.app";
 export const ER_VALIDATOR = new PublicKey(import.meta.env.VITE_ER_VALIDATOR ?? "MEUGGrYPxKk17hCr7wpT6s8dtNokZj5U2L57vjYMS8e");
+
+/** MagicBlock's Private Ephemeral Rollup: sealed battles are played here. */
+export const PRIVATE_RPC = import.meta.env.VITE_PRIVATE_RPC ?? "https://devnet-tee.magicblock.app";
 
 /** If the usual server is slow, down or says "too many requests", ask Solana's own devnet server instead. */
 const BACKUP_RPC = "https://api.devnet.solana.com";
@@ -38,14 +45,12 @@ const withBackup: typeof fetch = async (url, init) => {
 export const base = new Connection(BASE_RPC, { commitment: "confirmed", fetch: withBackup });
 export const er = new Connection(ER_RPC, { commitment: "confirmed", wsEndpoint: ER_RPC.replace("https", "wss") });
 
-export const explorerTx = (sig: string, layer: "solana" | "er") =>
-  layer === "solana"
-    ? `https://explorer.solana.com/tx/${sig}?cluster=devnet`
-    : `https://explorer.solana.com/tx/${sig}?cluster=custom&customUrl=${encodeURIComponent(ER_RPC)}`;
-export const explorerAccount = (a: string, layer: "solana" | "er" = "solana") =>
-  layer === "solana"
-    ? `https://explorer.solana.com/address/${a}?cluster=devnet`
-    : `https://explorer.solana.com/address/${a}?cluster=custom&customUrl=${encodeURIComponent(ER_RPC)}`;
+/** Where something happened: Solana, the open rollup or the private one. */
+export type Layer = "solana" | "er" | "private";
+const cluster = (layer: Layer) =>
+  layer === "solana" ? "devnet" : `custom&customUrl=${encodeURIComponent(layer === "er" ? ER_RPC : PRIVATE_RPC)}`;
+export const explorerTx = (sig: string, layer: Layer) => `https://explorer.solana.com/tx/${sig}?cluster=${cluster(layer)}`;
+export const explorerAccount = (a: string, layer: Layer = "solana") => `https://explorer.solana.com/address/${a}?cluster=${cluster(layer)}`;
 
 // ───────────────────────── chain clock ─────────────────────────
 // Timers follow the rollup's clock, so a visitor's wrong system clock can't break a battle.
@@ -77,6 +82,59 @@ function loadBurner(): Keypair {
   return kp;
 }
 export const me = loadBurner();
+
+// ───────────────────────── private rollup ─────────────────────────
+// It only takes transactions from someone who has signed in: the browser key signs a one-line
+// challenge and gets a pass for it. No pop-up, and the wallet isn't involved.
+const PASS_KEY = `menko.pass.${me.publicKey.toBase58()}`;
+let pass: Promise<string> | null = null;
+async function getPass(): Promise<string> {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PASS_KEY) ?? "null") as { token: string; until: number } | null;
+    if (saved && saved.until > Date.now() + 3_600_000) return saved.token;
+  } catch {
+    /* ask for a new one */
+  }
+  const pubkey = me.publicKey.toBase58();
+  const signal = AbortSignal.timeout(9000);
+  const { challenge } = await (await fetch(`${PRIVATE_RPC}/auth/challenge?pubkey=${pubkey}`, { signal })).json();
+  const signature = bs58.encode(ed25519.sign(new TextEncoder().encode(challenge), me.secretKey.slice(0, 32)));
+  const r = await fetch(`${PRIVATE_RPC}/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ pubkey, challenge, signature }),
+    signal,
+  });
+  const { token, expiresAt } = await r.json();
+  if (!token) throw new Error("The private rollup did not let this browser in");
+  const until = !expiresAt ? Date.now() + 86_400_000 : expiresAt > 1e12 ? expiresAt : expiresAt * 1000;
+  localStorage.setItem(PASS_KEY, JSON.stringify({ token, until }));
+  return token;
+}
+const ourPass = () => (pass ??= getPass().catch((e) => {
+  pass = null;
+  throw e;
+}));
+
+/** Reading public accounts there needs no pass; sending and listening do. */
+const hush = new Connection(PRIVATE_RPC, {
+  commitment: "confirmed",
+  fetch: async (_url, init) => {
+    const r = await fetch(`${PRIVATE_RPC}?token=${await ourPass()}`, init);
+    if (r.status === 401 || r.status === 403) {
+      pass = null;
+      localStorage.removeItem(PASS_KEY);
+    }
+    return r;
+  },
+});
+const rollupOf = (b: { sealed: boolean }) => (b.sealed ? hush : er);
+
+/** Can we play sealed right now? If the private rollup is down, battles are played in the open. */
+async function privateIsUp(): Promise<boolean> {
+  const slow = new Promise<boolean>((r) => setTimeout(() => r(false), 9000));
+  return Promise.race([slow, hush.getLatestBlockhash().then(() => true, () => false)]);
+}
 
 // ───────────────────────── connected wallet (optional) ─────────────────────────
 // With a wallet, the wallet owns the seat, pays the entry and receives the winnings. It signs
@@ -188,11 +246,13 @@ export const NO_PULL = 255;
 
 export type Item = { asset: number; rarity: number; weight: number; qtyNano: number };
 export type PackView = { address: string; name: string; priceLamports: number; items: Item[]; totalWeight: number };
-/** dir: 0 = not slammed yet, 1 = up, 2 = down. */
+/** dir: 0 = not slammed yet, 1 = up, 2 = down, 3 = slammed, but sealed until the bell (card is -1). */
 export type SlamView = { card: number; dir: number; price: number };
 export type BattleView = {
   address: string;
   layer: "solana" | "er";
+  /** Slams stay hidden until the bell, on the Private Ephemeral Rollup. */
+  sealed: boolean;
   seed: string;
   creator: string;
   pack: string;
@@ -234,14 +294,15 @@ const toHex = (a: number[]) => a.map((b) => b.toString(16).padStart(2, "0")).joi
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function toBattle(address: string, layer: "solana" | "er", b: any): BattleView {
   const itemCount = b.itemCount as number;
-  return {
+  const view: BattleView = {
     address,
     layer,
     seed: b.seed.toString(),
     creator: b.creator.toBase58(),
     pack: b.pack.toBase58(),
     entryLamports: num(b.entryLamports),
-    mode: b.mode,
+    mode: b.mode & 1,
+    sealed: (b.mode & 2) !== 0,
     teams: b.teams,
     seatCount: b.seatCount,
     rounds: b.rounds,
@@ -277,6 +338,19 @@ function toBattle(address: string, layer: "solana" | "er", b: any): BattleView {
     slams: b.slams.map((s: any) => ({ card: s.card, dir: s.dir, price: num(s.price) })),
     sessions: b.sessions.map((s: PublicKey) => s.toBase58()),
   };
+  // A sealed slam says nothing but "done". This browser remembers its own, so its player still sees it.
+  const seat = mySeat(view);
+  view.slams = view.slams.map((s, i) => (s.dir !== 3 ? s : ((i === seat && recall(address)) || { card: -1, dir: 3, price: 0 })));
+  return view;
+}
+
+const slamKey = (address: string) => `menko.slam.${address}`;
+function recall(address: string): SlamView | null {
+  try {
+    return JSON.parse(localStorage.getItem(slamKey(address)) ?? "null");
+  } catch {
+    return null;
+  }
 }
 
 export const decodeBattle = (address: string, layer: "solana" | "er", data: Buffer) =>
@@ -289,10 +363,11 @@ export async function fetchBattle(address: string): Promise<BattleView | null> {
   if (!info) return null;
   if (info.owner.equals(PROGRAM_ID)) return decodeBattle(address, "solana", info.data);
   if (info.owner.equals(DELEGATION_PROGRAM)) {
-    const eri = await er.getAccountInfo(pk, "confirmed");
+    const last = decodeBattle(address, "er", info.data);
+    const eri = await rollupOf(last).getAccountInfo(pk, "confirmed");
     if (eri && eri.owner.equals(PROGRAM_ID)) return decodeBattle(address, "er", eri.data);
     // Just delegated: the ER clones it on first touch. Show the last Solana copy meanwhile.
-    return decodeBattle(address, "er", info.data);
+    return last;
   }
   return null;
 }
@@ -317,17 +392,17 @@ export async function fetchPack(address: string): Promise<PackView> {
 const BATTLE_DISC = bs58.encode(Uint8Array.from(idl.accounts.find((a) => a.name === "Battle")!.discriminator));
 const STATUS_OFFSET = 95;
 
-/** Battles waiting for players (on Solana) and battles being played (on the ER). */
 /** Battles in one state, straight from Solana (or the rollup while they're being played). Throws if it can't ask. */
-export async function battlesIn(where: "open" | "live" | "done"): Promise<BattleView[]> {
+export async function battlesIn(where: "open" | "live" | "private" | "done"): Promise<BattleView[]> {
+  const playing = where === "live" || where === "private";
   const filters = [
     { memcmp: { offset: 0, bytes: BATTLE_DISC } },
-    ...(where === "live" ? [] : [{ memcmp: { offset: STATUS_OFFSET, bytes: bs58.encode([where === "open" ? STATUS.OPEN : STATUS.PAID]) } }]),
+    ...(playing ? [] : [{ memcmp: { offset: STATUS_OFFSET, bytes: bs58.encode([where === "open" ? STATUS.OPEN : STATUS.PAID]) } }]),
   ];
-  const rows = await (where === "live" ? er : base).getProgramAccounts(PROGRAM_ID, { filters });
+  const rows = await (where === "live" ? er : where === "private" ? hush : base).getProgramAccounts(PROGRAM_ID, { filters });
   return rows.flatMap((a) => {
     try {
-      return [decodeBattle(a.pubkey.toBase58(), where === "live" ? "er" : "solana", a.account.data)];
+      return [decodeBattle(a.pubkey.toBase58(), playing ? "er" : "solana", a.account.data)];
     } catch {
       return [];
     }
@@ -339,10 +414,11 @@ export async function listBattles(): Promise<{ open: BattleView[]; live: BattleV
     { memcmp: { offset: 0, bytes: BATTLE_DISC } },
     ...(status === undefined ? [] : [{ memcmp: { offset: STATUS_OFFSET, bytes: bs58.encode([status]) } }]),
   ];
-  const [open, paid, live] = await Promise.all([
+  const [open, paid, live, hidden] = await Promise.all([
     base.getProgramAccounts(PROGRAM_ID, { filters: filters(STATUS.OPEN) }).catch(() => []),
     base.getProgramAccounts(PROGRAM_ID, { filters: filters(STATUS.PAID) }).catch(() => []),
     er.getProgramAccounts(PROGRAM_ID, { filters: filters() }).catch(() => []),
+    hush.getProgramAccounts(PROGRAM_ID, { filters: filters() }).catch(() => []),
   ]);
   const dec = (layer: "solana" | "er") => (a: { pubkey: PublicKey; account: { data: Buffer } }) => {
     try {
@@ -355,7 +431,7 @@ export async function listBattles(): Promise<{ open: BattleView[]; live: BattleV
   const now = chainNow();
   return {
     open: open.map(dec("solana")).filter((b): b is BattleView => !!b).sort(byNew),
-    live: live
+    live: [...live, ...hidden]
       .map(dec("er"))
       .filter((b): b is BattleView => !!b && b.status >= STATUS.FULL && b.status <= STATUS.DONE && now - b.lastProgressAt < 600)
       .sort(byNew),
@@ -391,8 +467,35 @@ export async function fetchQuotes(assets: number[]): Promise<Record<number, Quot
 // ───────────────────────── actions ─────────────────────────
 const pda = (seeds: (Buffer | Uint8Array)[]) => PublicKey.findProgramAddressSync(seeds, PROGRAM_ID)[0];
 export const vaultOf = (battle: PublicKey) => pda([Buffer.from("vault"), battle.toBuffer()]);
+/** The box that holds a sealed battle's slams, and the lock that keeps everyone out of it. */
+const boxOf = (battle: PublicKey) => pda([Buffer.from("sealed"), battle.toBuffer()]);
+const lockOf = (box: PublicKey) => PublicKey.findProgramAddressSync([Buffer.from("permission:"), box.toBuffer()], PERMISSION_PROGRAM)[0];
+const meta = (pubkey: PublicKey, isWritable = false): AccountMeta => ({ pubkey, isSigner: false, isWritable });
 
-export type Sent = { sig: string; layer: "solana" | "er" };
+/** `shut`: the transaction touched the sealed box, so the private rollup shows it to nobody. */
+export type Sent = { sig: string; layer: Layer; shut?: boolean };
+
+/** Sends to the private rollup with this browser's key (or the wallet's) and waits for the outcome. */
+async function sendPrivate(tx: Transaction, byWallet = false): Promise<{ sig: string; err: unknown }> {
+  tx.feePayer = byWallet ? owner!.publicKey : me.publicKey;
+  tx.recentBlockhash = (await hush.getLatestBlockhash()).blockhash;
+  if (!byWallet) tx.sign(me);
+  const signed = byWallet ? await owner!.sign(tx) : tx;
+  const sig = await hush.sendRawTransaction(signed.serialize(), { skipPreflight: true });
+  const until = Date.now() + 15_000;
+  while (Date.now() < until) {
+    const st = (await hush.getSignatureStatuses([sig]).catch(() => null))?.value[0];
+    if (st) return { sig, err: st.err };
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  throw new Error("The private rollup timed out");
+}
+const toRollup = async (b: BattleView, tx: Transaction, shut: boolean, byWallet = false): Promise<Sent> => {
+  if (!b.sealed) return { sig: await sendEr(tx, byWallet), layer: "er" };
+  const { sig, err } = await sendPrivate(tx, byWallet);
+  if (err) throw new Error(`ER transaction failed: ${JSON.stringify(err)}`);
+  return { sig, layer: "private", shut };
+};
 
 async function sendEr(tx: Transaction, byWallet = false): Promise<string> {
   tx.feePayer = byWallet ? owner!.publicKey : me.publicKey;
@@ -413,6 +516,7 @@ export async function createBattle(opts: {
   teams: boolean;
   bots: number;
 }): Promise<{ battle: string; sent: Sent[] }> {
+  const up = privateIsUp();
   const seed = new BN(Date.now());
   const who = player();
   const battle = pda([Buffer.from("battle"), who.toBuffer(), seed.toArrayLike(Buffer, "le", 8)]);
@@ -422,8 +526,10 @@ export async function createBattle(opts: {
       .createBattle(seed, opts.seats, opts.rounds, opts.crazy ? 1 : 0, opts.teams ? 1 : 0)
       .accountsPartial({ creator: who, pack: new PublicKey(opts.pack), battle, vault })
       .instruction(),
-    ...(await sessionIxs(battle, 0)),
   ];
+  const sealed = await up;
+  if (sealed) ixs.push(await baseProgram.methods.sealBattle().accountsPartial({ creator: who, battle, sealed: boxOf(battle) }).instruction());
+  ixs.push(...(await sessionIxs(battle, 0)));
   // Bots take the last seats, so humans can join seats 1, 2, …
   for (let i = 0; i < opts.bots; i++) {
     ixs.push(
@@ -434,13 +540,28 @@ export async function createBattle(opts: {
     );
   }
   // A full table goes straight into the rollup in the same transaction.
-  if (opts.bots === opts.seats - 1) ixs.push(await delegateIx(battle, who, seed, who));
+  // (If that makes it too big, the battle page does it as its first step.)
+  if (opts.bots === opts.seats - 1) {
+    const all = [...ixs, await delegateIx(battle, who, seed, sealed, who)];
+    if (fits(all, who)) ixs.push(all[all.length - 1]);
+  }
   const sig = await sendAsPlayer(ixs);
   return { battle: battle.toBase58(), sent: [{ sig, layer: "solana" }] };
 }
 
-const delegateIx = (battle: PublicKey, creator: PublicKey, seed: BN, payer = me.publicKey) =>
-  baseProgram.methods
+function fits(ixs: TransactionInstruction[], feePayer: PublicKey): boolean {
+  try {
+    const tx = new Transaction({ feePayer, recentBlockhash: PublicKey.default.toBase58() }).add(...ixs);
+    return tx.serialize({ requireAllSignatures: false, verifySignatures: false }).length <= 1232;
+  } catch {
+    return false;
+  }
+}
+
+const delegateIx = (battle: PublicKey, creator: PublicKey, seed: BN, sealed: boolean, payer = me.publicKey) =>
+  sealed
+    ? baseProgram.methods.delegateSealedBattle(creator, seed).accountsPartial({ payer, battle, sealed: boxOf(battle) }).instruction()
+    : baseProgram.methods
     .delegateBattle(creator, seed)
     .accountsPartial({ payer, battle })
     .remainingAccounts([{ pubkey: ER_VALIDATOR, isSigner: false, isWritable: false }])
@@ -527,9 +648,11 @@ export function nextStep(b: BattleView, nowSec: number): Step | null {
 
 export async function runStep(step: Step, b: BattleView): Promise<Sent> {
   const battle = new PublicKey(b.address);
+  const box = boxOf(battle);
+  const lock = lockOf(box);
   switch (step) {
     case "delegate": {
-      const ix = await delegateIx(battle, new PublicKey(b.creator), new BN(b.seed));
+      const ix = await delegateIx(battle, new PublicKey(b.creator), new BN(b.seed), b.sealed);
       const sig = await baseProgram.provider.sendAndConfirm!(new Transaction().add(ix));
       return { sig, layer: "solana" };
     }
@@ -537,22 +660,36 @@ export async function runStep(step: Step, b: BattleView): Promise<Sent> {
       const tx = await erProgram.methods
         .requestRound(Math.floor(Math.random() * 256))
         .accountsPartial({ payer: me.publicKey, battle, oracleQueue: EPHEMERAL_VRF_QUEUE })
+        .remainingAccounts(b.sealed ? [meta(lock)] : [])
+        .preInstructions(
+          // The first draw of a sealed battle also locks its box; the program won't deal before that.
+          b.sealed && b.round === 0
+            ? [
+                await erProgram.methods
+                  .lockBox()
+                  .accountsPartial({ payer: me.publicKey, sealed: box, permission: lock, ephemeralVault: EPHEMERAL_VAULT, magicProgram: MAGIC_PROGRAM, permissionProgram: PERMISSION_PROGRAM })
+                  .instruction(),
+              ]
+            : [],
+        )
         .transaction();
-      return { sig: await sendEr(tx), layer: "er" };
+      return toRollup(b, tx, b.round === 0);
     }
     case "open_market":
     case "ring_bell": {
       const m = step === "open_market" ? erProgram.methods.openMarket() : erProgram.methods.ringBell();
-      const tx = await m.accountsPartial({ caller: me.publicKey, battle }).remainingAccounts(feedMetas(b)).transaction();
-      return { sig: await sendEr(tx), layer: "er" };
+      const tx = await m.accountsPartial({ caller: me.publicKey, battle })
+        .remainingAccounts([...feedMetas(b), ...(b.sealed && step === "ring_bell" ? [meta(box)] : [])])
+        .transaction();
+      return toRollup(b, tx, step === "ring_bell");
     }
     case "abandon": {
       const tx = await erProgram.methods.abandon().accountsPartial({ caller: me.publicKey, battle }).transaction();
-      return { sig: await sendEr(tx), layer: "er" };
+      return toRollup(b, tx, false);
     }
     case "settle": {
-      const tx = await erProgram.methods.settle().accountsPartial({ payer: me.publicKey, battle }).transaction();
-      return { sig: await sendEr(tx), layer: "er" };
+      const tx = await erProgram.methods.settle().accountsPartial({ payer: me.publicKey, battle }).remainingAccounts(b.sealed ? [meta(box, true)] : []).transaction();
+      return toRollup(b, tx, true);
     }
     case "payout": {
       const sig = await baseProgram.methods
@@ -568,44 +705,78 @@ export async function runStep(step: Step, b: BattleView): Promise<Sent> {
 }
 
 /** The player's move: slam one card and call its price up (1) or down (2). */
-export async function slam(b: BattleView, seat: number, card: number, dir: number): Promise<Sent> {
+/** `seen`: the live price on the player's screen as they slam. */
+export async function slam(b: BattleView, seat: number, card: number, dir: number, seen = 0): Promise<Sent> {
   const feed = new PublicKey(ASSETS[b.items[b.pulls[seat][card]].asset].feed);
   // The browser key signs whenever it owns the seat or holds its session, so there is no pop-up.
   const guest = me.publicKey.toBase58();
   const byWallet = !!owner && b.seats[seat] !== guest && b.sessions[seat] !== guest;
-  const tx = await erProgram.methods
-    .slam(seat, card, dir)
-    .accountsPartial({ caller: byWallet ? owner!.publicKey : me.publicKey, battle: new PublicKey(b.address) })
-    .remainingAccounts([{ pubkey: feed, isSigner: false, isWritable: false }])
-    .transaction();
-  return { sig: await sendEr(tx, byWallet), layer: "er" };
+  const caller = byWallet ? owner!.publicKey : me.publicKey;
+  const tx = await slamCall(b, seat, card, dir, caller).remainingAccounts([meta(feed)]).transaction();
+  if (!b.sealed) return toRollup(b, tx, false, byWallet);
+  // Nobody can read the box, this page included, so remember the call here. The price is the live
+  // one we see now; the exact one comes out with the bell.
+  const asset = b.items[b.pulls[seat][card]].asset;
+  const keep = (price: number) => localStorage.setItem(slamKey(b.address), JSON.stringify({ card, dir, price }));
+  keep(seen);
+  // Without a price on screen yet, ask for one, but don't hold the slam up for it.
+  if (!seen) fetchQuotes([asset]).then((q) => recall(b.address) && keep(q[asset]?.raw ?? 0), () => {});
+  try {
+    return await toRollup(b, tx, true, byWallet);
+  } catch (e) {
+    localStorage.removeItem(slamKey(b.address));
+    throw e;
+  }
 }
 
-export type Cheat = "twice" | "rival" | "bell";
+const slamCall = (b: BattleView, seat: number, card: number, dir: number, caller: PublicKey) => {
+  const battle = new PublicKey(b.address);
+  return b.sealed
+    ? erProgram.methods.slamSealed(seat, card, dir).accountsPartial({ caller, battle, sealed: boxOf(battle) })
+    : erProgram.methods.slam(seat, card, dir).accountsPartial({ caller, battle });
+};
+
+/** Asks the private rollup for the battle and for its box, in one go. Only the battle should come back. */
+async function peek(b: BattleView): Promise<CheatResult> {
+  const battle = new PublicKey(b.address);
+  const [open, box] = await hush.getMultipleAccountsInfo([battle, boxOf(battle)], "confirmed");
+  if (!open) throw new Error("no answer");
+  return box
+    ? { blocked: false, text: "The box could be read." }
+    : { blocked: true, text: "The private rollup handed over the table, but not the box with the slams." };
+}
+
+export type Cheat = "peek" | "twice" | "rival" | "bell";
 export type CheatResult = { blocked: boolean; text: string; sig?: string };
+const layerOf = (b: BattleView): Layer => (b.sealed ? "private" : "er");
+export { layerOf };
 
 /** Sends a transaction that breaks the rules, signed by this browser's key, and reports what the program said. */
 export async function tryCheat(kind: Cheat, b: BattleView, seat: number): Promise<CheatResult> {
+  if (kind === "peek") return peek(b);
   const battle = new PublicKey(b.address);
   const accounts = { caller: me.publicKey, battle };
   let tx: Transaction;
   if (kind === "bell") {
-    tx = await erProgram.methods.ringBell().accountsPartial(accounts).remainingAccounts(feedMetas(b)).transaction();
+    tx = await erProgram.methods.ringBell().accountsPartial(accounts).remainingAccounts([...feedMetas(b), ...(b.sealed ? [meta(boxOf(battle))] : [])]).transaction();
   } else {
     const target = kind === "twice" ? seat : (seat + 1) % b.seatCount;
     const card = kind === "twice" ? (b.slams[seat].card + 1) % b.rounds : 0;
     const feed = new PublicKey(ASSETS[b.items[b.pulls[target][card]].asset].feed);
-    tx = await erProgram.methods
-      .slam(target, card, 1)
-      .accountsPartial(accounts)
-      .remainingAccounts([{ pubkey: feed, isSigner: false, isWritable: false }])
-      .transaction();
+    tx = await slamCall(b, target, card, 1, me.publicKey).remainingAccounts([meta(feed)]).transaction();
   }
-  tx.feePayer = me.publicKey;
-  tx.recentBlockhash = (await er.getLatestBlockhash()).blockhash;
-  tx.sign(me);
-  const sig = await er.sendRawTransaction(tx.serialize(), { skipPreflight: true });
-  const { value } = await er.confirmTransaction(sig, "confirmed");
+  let sig: string | undefined;
+  let value: { err: unknown };
+  if (b.sealed) {
+    // It touches the box, so there is no public page to link to.
+    value = await sendPrivate(tx);
+  } else {
+    tx.feePayer = me.publicKey;
+    tx.recentBlockhash = (await er.getLatestBlockhash()).blockhash;
+    tx.sign(me);
+    sig = await er.sendRawTransaction(tx.serialize(), { skipPreflight: true });
+    value = (await er.confirmTransaction(sig, "confirmed")).value;
+  }
   if (!value.err) return { blocked: false, sig, text: "The bell was due by then, so it was allowed to ring." };
   const code = (value.err as { InstructionError?: [number, { Custom?: number }] }).InstructionError?.[1]?.Custom;
   const known = (idl.errors as { code: number; name: string; msg?: string }[]).find((e) => e.code === code);
@@ -618,24 +789,39 @@ export async function react(b: BattleView, emoji: number): Promise<Sent> {
     .react(emoji)
     .accountsPartial({ who: me.publicKey, battle: new PublicKey(b.address) })
     .transaction();
-  return { sig: await sendEr(tx), layer: "er" };
+  return toRollup(b, tx, false);
 }
 
-/** Live updates from the ER over websocket (sub-second), with the decoder applied. */
-export function watchEr(address: string, cb: (b: BattleView) => void): () => void {
-  const id = er.onAccountChange(
-    new PublicKey(address),
-    (info) => {
-      if (!info.owner.equals(PROGRAM_ID)) return;
-      try {
-        cb(decodeBattle(address, "er", info.data as Buffer));
-      } catch {
-        /* ignore */
-      }
-    },
-    { commitment: "confirmed" },
-  );
+/** Live updates from the rollup over websocket (sub-second), with the decoder applied. */
+export function watchEr(address: string, sealed: boolean, cb: (b: BattleView) => void): () => void {
+  let stop = () => {};
+  let off = false;
+  const listen = (c: Connection) => {
+    if (off) return;
+    const id = c.onAccountChange(
+      new PublicKey(address),
+      (info) => {
+        if (!info.owner.equals(PROGRAM_ID)) return;
+        try {
+          cb(decodeBattle(address, "er", info.data as Buffer));
+        } catch {
+          /* ignore */
+        }
+      },
+      { commitment: "confirmed" },
+    );
+    stop = () => void c.removeAccountChangeListener(id).catch(() => {});
+  };
+  if (sealed) ourPass().then((token) => listen(privateSocket(token)), () => {}); // the page also polls
+  else listen(er);
   return () => {
-    er.removeAccountChangeListener(id).catch(() => {});
+    off = true;
+    stop();
   };
 }
+let socket: { token: string; c: Connection } | null = null;
+const privateSocket = (token: string) => {
+  if (socket?.token !== token)
+    socket = { token, c: new Connection(PRIVATE_RPC, { commitment: "confirmed", wsEndpoint: `${PRIVATE_RPC.replace("https", "wss")}?token=${token}` }) };
+  return socket.c;
+};

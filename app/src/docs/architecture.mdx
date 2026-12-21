@@ -1,0 +1,43 @@
+# How it's built
+
+## The short version
+
+Solana holds the money. A MagicBlock Ephemeral Rollup runs the table. The pot never enters the rollup.
+
+| Step | Where | Instruction |
+|---|---|---|
+| Sit down, add bots | Solana | `create_battle`, `join_battle`, `add_bot` |
+| Name a session key (wallet players) | Solana | `set_session` |
+| Move the table to the rollup | Solana | `delegate_battle` |
+| Deal each round | Rollup + VRF | `request_round`, `round_callback` |
+| Open the window, slam, ring the bell | Rollup + Pricing Oracle | `open_market`, `slam`, `ring_bell` |
+| Reactions | Rollup | `react` |
+| Write the result back | Rollup to Solana | `settle` |
+| Pay the winner, or refund | Solana | `payout`, `cancel_battle` |
+
+## Why it needs a rollup
+
+A battle has up to five draws, four slams, a bell and a stream of reactions, all inside a minute. On the rollup these have no fees and no pop-ups. On our devnet runs in Europe, a VRF draw took about 2 seconds and a slam 1 to 2 seconds.
+
+## One transaction to start
+
+Against bots, creating the battle, filling the seats, naming the session key and moving to the rollup all fit in one Solana transaction. That's why a wallet asks only once.
+
+## No game server
+
+Every step is open to anyone once it's due. Any browser watching the table can push it forward, so a battle doesn't get stuck when one player leaves. Our only server code is the test-SOL faucet.
+
+## When things go wrong
+
+- A draw that takes over 8 seconds can be requested again, and the late one is ignored.
+- If nothing moves for 3 minutes, anyone can void the battle. It returns to Solana and everyone is refunded.
+
+## Accounts
+
+| Account | Holds | Enters the rollup? |
+|---|---|---|
+| `Pack` | Cards and odds. Can't be edited | No |
+| `Battle` | Seats, draws, slams, prices, result | Yes |
+| `Vault` | The pot | Never |
+
+The program is [`FpMg7neoTEQGmwXP4kYzgBMPUdGSCN23xqLM4DMr6314`](https://explorer.solana.com/address/FpMg7neoTEQGmwXP4kYzgBMPUdGSCN23xqLM4DMr6314?cluster=devnet) on devnet. The [source is on GitHub](https://github.com/Alike001/menko).

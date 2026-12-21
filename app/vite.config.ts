@@ -1,4 +1,7 @@
+import mdx from "@mdx-js/rollup";
 import react from "@vitejs/plugin-react";
+import rehypeSlug from "rehype-slug";
+import remarkGfm from "remark-gfm";
 import { defineConfig, type Plugin } from "vite";
 
 /** Serves /api/fund in `vite dev` with the same handler the deployed function uses. */
@@ -27,7 +30,11 @@ function devFaucet(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), devFaucet()],
+  plugins: [
+    { enforce: "pre", ...mdx({ remarkPlugins: [remarkGfm], rehypePlugins: [rehypeSlug], providerImportSource: "@mdx-js/react" }) },
+    react({ include: /\.(mdx|tsx|ts)$/ }),
+    devFaucet(),
+  ],
   define: { global: "globalThis" },
   resolve: { alias: { buffer: "buffer/" } },
 });

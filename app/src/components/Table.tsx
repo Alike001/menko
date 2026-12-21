@@ -1,5 +1,5 @@
 import { cardUsd, fmtUsd, slamFactor } from "../lib/assets";
-import { NO_PULL, STATUS, me, type BattleView } from "../lib/chain";
+import { NO_PULL, STATUS, mySeat, type BattleView } from "../lib/chain";
 import type { Quote } from "../lib/chain";
 import { Card } from "./Card";
 
@@ -7,7 +7,7 @@ export const seatName = (b: BattleView, i: number) => {
   const s = b.seats[i];
   if (s === "11111111111111111111111111111111") return "Empty seat";
   if (b.isBot[i]) return `Bot ${i + 1}`;
-  if (s === me.publicKey.toBase58()) return "You";
+  if (i === mySeat(b)) return "You";
   return `${s.slice(0, 4)}…${s.slice(-4)}`;
 };
 
@@ -66,6 +66,7 @@ export function Table({ b, quotes, compact, onJoin, onSlam }: Props) {
     const price = final ? b.bellPrices[idx] : quotes[item.asset]?.raw;
     return { item, price };
   };
+  const you = mySeat(b);
   const maxVal = Math.max(1, ...values);
 
   return (
@@ -73,7 +74,7 @@ export function Table({ b, quotes, compact, onJoin, onSlam }: Props) {
       {Array.from({ length: b.seatCount }, (_, s) => {
         const winner = final && (b.winnerMask & (1 << s)) !== 0;
         const ahead = !final && (lead & (1 << s)) !== 0;
-        const mine = b.seats[s] === me.publicKey.toBase58() && !b.isBot[s];
+        const mine = s === you;
         return (
           <section key={s} className={`seat ${winner ? "won" : ""} ${final && !winner ? "lost" : ""} ${mine ? "mine" : ""}`}>
             {b.teams === 1 && <div className="team-tag">{s < 2 ? "Team A" : "Team B"}</div>}

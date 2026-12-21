@@ -1,0 +1,32 @@
+import { PackOdds } from "./widgets";
+
+# Rules
+
+## The table
+
+Two to four seats, three or five rounds. Every seat pays the same entry, and the entries make the pot. Empty seats can be filled with bots, paid for by the player who adds them.
+
+## The cards
+
+A pack is a short list of cards with odds. Everyone at the table draws from the same list. Here are the three house packs, read from Solana just now:
+
+<PackOdds />
+
+A card's value is its amount times the coin's live price. Rarer cards are usually worth more, but not always.
+
+## Who wins
+
+The biggest hand at the bell takes the whole pot. If two hands tie, they share it. There is no house cut.
+
+Two options change this:
+
+- **Crazy:** the smallest hand wins, so you want your slam to fail.
+- **2 v 2:** seats 1 and 2 play seats 3 and 4, and each pair adds its hands together.
+
+## Time limits
+
+| What | How long |
+|---|---|
+| Slam window | 20 seconds |
+| An open table nobody joined | You can close it any time; anyone can after 10 minutes |
+| A battle that stops moving | After 3 minutes anyone can void it, and everyone is refunded |

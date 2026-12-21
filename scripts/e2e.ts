@@ -48,6 +48,7 @@ const ITEMS = [
 const keyPath = (process.env.KEYPAIR ?? "~/.config/solana/id.json").replace("~", os.homedir());
 const payer = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(keyPath, "utf8"))));
 const rival = Keypair.generate(); // second human player, funded for this run
+const session = Keypair.generate(); // player 2's session key: never funded, can only slam
 const wallet = new Wallet(payer);
 const base = new Connection(BASE_RPC, "confirmed");
 const er = new Connection(ER.rpc, { commitment: "confirmed", wsEndpoint: ER.rpc.replace("https", "wss") });
@@ -136,8 +137,11 @@ async function main() {
   sig = await baseProgram.provider.sendAndConfirm!(new Transaction().add(
     SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: rival.publicKey, lamports: 15_000_000 }),
     await baseProgram.methods.joinBattle(1).accountsPartial({ player: rival.publicKey, battle, vault }).instruction(),
+    await baseProgram.methods.setSession(1, session.publicKey).accountsPartial({ owner: rival.publicKey, battle }).instruction(),
   ), [rival]);
-  log("join_battle (second player)", "Solana", sig);
+  log("join_battle + set_session (player 2)", "Solana", sig);
+  await mustFail("give someone else's seat to your own session key", "NotSeatOwner", () =>
+    baseProgram.methods.setSession(1, payer.publicKey).accountsPartial({ owner: payer.publicKey, battle }).rpc());
   sig = await baseProgram.methods.addBot(2).accountsPartial({ player: payer.publicKey, battle, vault }).rpc();
   log("add_bot (battle full)", "Solana", sig);
 
@@ -214,7 +218,8 @@ async function main() {
   console.log(`    confirmed in ${ms} ms`);
   await mustFail("slam twice", "BadSlam", () => slam("x", payer, 0, 2));
   await mustFail("slam someone else's card", "BadSlam", () => slam("x", payer, 1, 1));
-  await slam("slam: player 2 calls DOWN", rival, 1, 2);
+  await mustFail("use a session key on another seat", "BadSlam", () => slam("x", session, 0, 1));
+  await slam("slam: player 2's session key calls DOWN", session, 1, 2);
   await mustFail("ring the bell early", "TooEarly", async () =>
     sendEr("x", await erProgram.methods.ringBell().accountsPartial({ caller: payer.publicKey, battle }).remainingAccounts(feeds).transaction()));
 

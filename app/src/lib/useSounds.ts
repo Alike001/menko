@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { STATUS, me, type BattleView } from "./chain";
+import { STATUS, mySeat, type BattleView } from "./chain";
 import { sound } from "./sound";
 
 /** Plays the table's sounds as the battle moves; silent for whatever happened before you arrived. */
@@ -18,7 +18,7 @@ export function useSounds(b: BattleView | null) {
       if (slams > p.slams) sound.slam();
       if (over && !p.over) {
         sound.bell();
-        const mine = b.seats.findIndex((s, i) => s === me.publicKey.toBase58() && !b.isBot[i]);
+        const mine = mySeat(b);
         if (mine >= 0 && b.winnerMask & (1 << mine)) sound.win();
       }
     }

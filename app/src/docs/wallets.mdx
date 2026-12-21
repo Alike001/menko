@@ -1,0 +1,32 @@
+# Guest or wallet
+
+## Playing as a guest
+
+The first time you visit, your browser makes a test key and keeps it there. When you start a battle, our faucet sends it a little free test SOL. No pop-ups, nothing to install.
+
+Clearing your browser data deletes the key. It only ever holds test SOL.
+
+## Playing with your wallet
+
+Press **Connect wallet** at the top. Any wallet that supports Wallet Standard shows up on its own. On a phone, open Menko inside your wallet app.
+
+1. Set your wallet's network to **Devnet**, so you can see your balance.
+2. Press **Get test SOL** in the wallet dialog if you have none.
+3. Start or join a battle and approve **once**.
+
+## What that one approval does
+
+- It pays your entry into the battle's vault.
+- It names your browser's key as the **session key** for your seat in this battle.
+- It covers about 0.01 test SOL of Solana storage for the battle record.
+- If that key is empty, it sends it 0.004 test SOL for network fees.
+
+After that, your slam goes through without a pop-up.
+
+## What the session key can't do
+
+A session key can slam for its seat, in that one battle. It can't spend from your wallet, change where winnings go, or play any other seat. Winnings and refunds always go to the wallet that sat down. The program enforces this, and our test script tries to break it on every run.
+
+## Why devnet and not mainnet?
+
+Because this is a new program that nobody has audited, and pot games with real money need legal review in many countries. On devnet you can test everything for free, with nothing to lose.

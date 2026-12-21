@@ -156,6 +156,9 @@ pub struct Battle {
     pub vault_bump: u8,
     /// One slam per seat.
     pub slams: [Slam; MAX_SEATS],
+    /// Optional session key per seat. It can slam for the seat and nothing else: entries,
+    /// refunds and winnings only ever move to and from the seat owner.
+    pub sessions: [Pubkey; MAX_SEATS],
 }
 
 /// Holds every entry. Lives on Solana and is never delegated.

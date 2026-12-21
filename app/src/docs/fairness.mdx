@@ -1,0 +1,34 @@
+# Check it yourself
+
+You don't have to trust us. Every battle page has a **Check the draw yourself** panel that redoes the maths in your browser.
+
+## How a card is drawn
+
+Each round, MagicBlock VRF returns 32 random bytes with a proof. One draw serves the whole table:
+
+1. Seat 1 uses bytes 0 to 3, seat 2 uses bytes 4 to 7, and so on.
+2. Those four bytes are read as a number.
+3. The remainder after dividing by the pack's total weight picks the card.
+
+Bots use the same bytes in the same way.
+
+## What stops cheating
+
+| Someone could try to | Why it fails |
+|---|---|
+| Change the odds mid-battle | The odds are copied into the battle when it's created |
+| Replay or swap a draw | Each draw is tied to its round and a one-time number; anything else is ignored |
+| Feed in a fake price | The program checks the price account, its owner, the coin, and that it's under 30 seconds old |
+| Slam twice, or for someone else | One slam per seat, only by its owner or session key |
+| Send the pot somewhere else | The program pays only the seats recorded in the battle |
+| Move the table to a rigged server | Only MagicBlock's own devnet validators are accepted |
+
+Our end-to-end script tries nine attacks on devnet and stops if any of them works. The links are in the [README](https://github.com/Alike001/menko#proof-on-devnet).
+
+## What you still have to trust
+
+- MagicBlock's rollup validator, VRF and price oracle while the table is being played.
+- Whoever holds the program's upgrade key, which today is the developer.
+- Code that hasn't been audited.
+
+Practice mode draws its cards in your browser, so there's nothing on chain to check.

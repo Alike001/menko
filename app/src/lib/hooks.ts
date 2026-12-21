@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useWallet } from "@solana/wallet-adapter-react";
+import { PublicKey, Transaction } from "@solana/web3.js";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   balance,
   chainNow,
   fetchBattle,
   fetchQuotes,
-  fundBurner,
+  fundPlayer,
   me,
   nextStep,
   runStep,
+  setOwner,
   syncClock,
   watchEr,
   type BattleView,
@@ -16,7 +19,7 @@ import {
   type Step,
 } from "./chain";
 
-/** Hash router: #/, #/play, #/b/<address>, #/how */
+/** Hash router: #/, #/play, #/practice, #/b/<address>, #/docs/<page> */
 export function useRoute(): string[] {
   const read = () => (window.location.hash.replace(/^#\/?/, "") || "").split("/").filter(Boolean);
   const [parts, setParts] = useState(read);
@@ -80,17 +83,64 @@ export function useChainNow(ms = 200): number {
   return now;
 }
 
-export type Burner = { address: string; sol: number | null; funding: boolean; fund: () => Promise<boolean>; refresh: () => void };
+/** The player as the UI sees them: a guest key in this browser, or a connected wallet. */
+export type Burner = {
+  address: string;
+  kind: "guest" | "wallet";
+  walletName?: string;
+  walletIcon?: string;
+  /** The player's devnet balance. */
+  sol: number | null;
+  /** The browser key's balance: it pays the tiny fees that keep a table moving. */
+  keySol: number | null;
+  funding: boolean;
+  fund: () => Promise<boolean>;
+  refresh: () => void;
+};
+
+const SIGN = "solana:signTransaction";
 
 export function useBurner(): Burner {
+  const { wallet, publicKey, signTransaction } = useWallet();
   const [sol, setSol] = useState<number | null>(null);
+  const [keySol, setKeySol] = useState<number | null>(null);
   const [funding, setFunding] = useState(false);
+  const key = publicKey?.toBase58();
+
+  // Set during render, so the first click after connecting already uses the wallet.
+  useMemo(() => {
+    if (!publicKey || !signTransaction) return setOwner(null);
+    setOwner({
+      publicKey,
+      sign: async (tx) => {
+        // Wallet Standard lets us name the network, so the wallet previews against devnet.
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const std = (wallet?.adapter as any)?.wallet;
+        const account = std?.accounts?.find((a: { address: string }) => a.address === publicKey.toBase58());
+        if (std?.features?.[SIGN] && account) {
+          const [out] = await std.features[SIGN].signTransaction({
+            account,
+            transaction: tx.serialize({ requireAllSignatures: false }),
+            chain: "solana:devnet",
+          });
+          return Transaction.from(out.signedTransaction);
+        }
+        return signTransaction(tx);
+      },
+    });
+  }, [key, signTransaction, wallet]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const refresh = useCallback(() => {
-    balance()
-      .then(setSol)
+    balance(me.publicKey)
+      .then((v) => {
+        setKeySol(v);
+        if (!key) setSol(v);
+      })
       .catch(() => {});
-  }, []);
+    if (key) balance(new PublicKey(key)).then(setSol).catch(() => {});
+  }, [key]);
   useEffect(() => {
+    setSol(null);
     refresh();
     const t = setInterval(refresh, 8000);
     return () => clearInterval(t);
@@ -98,14 +148,24 @@ export function useBurner(): Burner {
   const fund = useCallback(async () => {
     setFunding(true);
     try {
-      const r = await fundBurner();
+      const r = await fundPlayer(key ? new PublicKey(key) : me.publicKey);
       refresh();
       return r === "ok";
     } finally {
       setFunding(false);
     }
-  }, [refresh]);
-  return { address: me.publicKey.toBase58(), sol, funding, fund, refresh };
+  }, [refresh, key]);
+  return {
+    address: key ?? me.publicKey.toBase58(),
+    kind: key ? "wallet" : "guest",
+    walletName: key ? wallet?.adapter.name : undefined,
+    walletIcon: key ? wallet?.adapter.icon : undefined,
+    sol,
+    keySol,
+    funding,
+    fund,
+    refresh,
+  };
 }
 
 export type LogLine = { at: number; text: string; sent?: Sent };

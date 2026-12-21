@@ -10,7 +10,7 @@ type Props = {
   /** Shown as ▲ ▼ buttons when the viewer can slam this card now. */
   onSlam?: (dir: 1 | 2) => void;
   state?: "hidden" | "tearing" | "shown";
-  size?: "md" | "sm";
+  size?: "lg" | "md" | "sm";
 };
 
 export function Card({ item, price, slam, onSlam, state = "shown", size = "md" }: Props) {
@@ -33,6 +33,7 @@ export function Card({ item, price, slam, onSlam, state = "shown", size = "md" }
         <div className="card-top">
           <span className="card-rarity">{RARITY[item.rarity]}</span>
         </div>
+        <img className="card-coin" src={`/coins/${a.symbol}.webp`} alt="" draggable={false} />
         <div className={`card-sym ${a.symbol.length > 4 ? "long" : ""}`}>{a.symbol}</div>
         <div className="card-qty">{fmtQty(item.qtyNano)}</div>
         <div className="card-val">{value === null ? "—" : fmtUsd(value)}</div>

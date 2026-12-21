@@ -5,7 +5,9 @@ import {
   LAMPORTS_PER_SOL,
   PublicKey,
   SYSVAR_CLOCK_PUBKEY,
+  SystemProgram,
   Transaction,
+  type TransactionInstruction,
   VersionedTransaction,
   type AccountMeta,
 } from "@solana/web3.js";
@@ -64,6 +66,49 @@ function loadBurner(): Keypair {
 }
 export const me = loadBurner();
 
+// ───────────────────────── connected wallet (optional) ─────────────────────────
+// With a wallet, the wallet owns the seat, pays the entry and receives the winnings. It signs
+// once per battle; the browser key above becomes that seat's session key and can only slam.
+export type Owner = { publicKey: PublicKey; sign: (tx: Transaction) => Promise<Transaction> };
+let owner: Owner | null = null;
+export const setOwner = (o: Owner | null) => {
+  owner = o;
+};
+/** Who sits down: the connected wallet, or this browser's guest key. */
+export const player = (): PublicKey => owner?.publicKey ?? me.publicKey;
+const isMine = (k: string) => k === me.publicKey.toBase58() || k === owner?.publicKey.toBase58();
+
+/** The viewer's seat in a battle, or -1. */
+export const mySeat = (b: Pick<BattleView, "seats" | "sessions" | "isBot" | "seatCount">): number =>
+  b.seats
+    .slice(0, b.seatCount)
+    .findIndex((s, i) => !b.isBot[i] && (isMine(s) || b.sessions[i] === me.publicKey.toBase58()));
+
+/** Sends a Solana transaction paid for by the player: silent as a guest, one approval with a wallet. */
+async function sendAsPlayer(ixs: TransactionInstruction[]): Promise<string> {
+  if (!owner) return baseProgram.provider.sendAndConfirm!(new Transaction().add(...ixs));
+  const { blockhash, lastValidBlockHeight } = await base.getLatestBlockhash("confirmed");
+  const tx = new Transaction({ feePayer: owner.publicKey, blockhash, lastValidBlockHeight }).add(...ixs);
+  const signed = await owner.sign(tx);
+  const sig = await base.sendRawTransaction(signed.serialize());
+  const res = await base.confirmTransaction({ signature: sig, blockhash, lastValidBlockHeight }, "confirmed");
+  if (res.value.err) throw new Error(`Solana rejected it: ${JSON.stringify(res.value.err)}`);
+  return sig;
+}
+
+/** Names the browser key as the seat's session key, with a little SOL for its fees if it has none. */
+async function sessionIxs(battle: PublicKey, seat: number): Promise<TransactionInstruction[]> {
+  if (!owner) return [];
+  const ixs = [
+    await baseProgram.methods.setSession(seat, me.publicKey).accountsPartial({ owner: owner.publicKey, battle }).instruction(),
+  ];
+  if ((await base.getBalance(me.publicKey, "confirmed")) < SESSION_FEES / 2) {
+    ixs.push(SystemProgram.transfer({ fromPubkey: owner.publicKey, toPubkey: me.publicKey, lamports: SESSION_FEES }));
+  }
+  return ixs;
+}
+const SESSION_FEES = 4_000_000;
+
 const wallet = {
   publicKey: me.publicKey,
   payer: me,
@@ -86,17 +131,17 @@ const erProgram: AnyProgram = new Program(
   new AnchorProvider(er, wallet, { commitment: "confirmed", skipPreflight: true }),
 );
 
-export async function balance(): Promise<number> {
-  return (await base.getBalance(me.publicKey, "confirmed")) / LAMPORTS_PER_SOL;
+export async function balance(who: PublicKey): Promise<number> {
+  return (await base.getBalance(who, "confirmed")) / LAMPORTS_PER_SOL;
 }
 
-/** Top up the burner: Menko's faucet endpoint first, then the public devnet airdrop. */
-export async function fundBurner(): Promise<"ok" | "faucet-down"> {
+/** Free devnet SOL for a player: Menko's faucet endpoint first, then the public devnet airdrop. */
+export async function fundPlayer(who: PublicKey): Promise<"ok" | "faucet-down"> {
   try {
     const r = await fetch("/api/fund", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ address: me.publicKey.toBase58() }),
+      body: JSON.stringify({ address: who.toBase58() }),
     });
     if (r.ok) {
       const { signature } = await r.json();
@@ -107,7 +152,7 @@ export async function fundBurner(): Promise<"ok" | "faucet-down"> {
     /* try the public faucet */
   }
   try {
-    const sig = await base.requestAirdrop(me.publicKey, LAMPORTS_PER_SOL / 2);
+    const sig = await base.requestAirdrop(who, LAMPORTS_PER_SOL / 2);
     await base.confirmTransaction(sig, "confirmed");
     return "ok";
   } catch {
@@ -166,6 +211,8 @@ export type BattleView = {
   createdAt: number;
   lastProgressAt: number;
   slams: SlamView[];
+  /** Session key per seat (the system address when the owner set none). */
+  sessions: string[];
 };
 
 const num = (x: BN | number) => (typeof x === "number" ? x : Number(x.toString()));
@@ -216,6 +263,7 @@ function toBattle(address: string, layer: "solana" | "er", b: any): BattleView {
     lastProgressAt: num(b.lastProgressAt),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     slams: b.slams.map((s: any) => ({ card: s.card, dir: s.dir, price: num(s.price) })),
+    sessions: b.sessions.map((s: PublicKey) => s.toBase58()),
   };
 }
 
@@ -258,7 +306,7 @@ const BATTLE_DISC = bs58.encode(Uint8Array.from(idl.accounts.find((a) => a.name 
 const STATUS_OFFSET = 95;
 
 /** Battles waiting for players (on Solana) and battles being played (on the ER). */
-export async function listBattles(): Promise<{ open: BattleView[]; live: BattleView[]; done: BattleView[] }> {
+export async function listBattles(): Promise<{ open: BattleView[]; live: BattleView[]; done: BattleView[]; settled: number }> {
   const filters = (status?: number) => [
     { memcmp: { offset: 0, bytes: BATTLE_DISC } },
     ...(status === undefined ? [] : [{ memcmp: { offset: STATUS_OFFSET, bytes: bs58.encode([status]) } }]),
@@ -284,6 +332,7 @@ export async function listBattles(): Promise<{ open: BattleView[]; live: BattleV
       .filter((b): b is BattleView => !!b && b.status >= STATUS.FULL && b.status <= STATUS.DONE && now - b.lastProgressAt < 600)
       .sort(byNew),
     done: paid.map(dec("solana")).filter((b): b is BattleView => !!b).sort(byNew).slice(0, 12),
+    settled: paid.length,
   };
 }
 
@@ -317,11 +366,12 @@ export const vaultOf = (battle: PublicKey) => pda([Buffer.from("vault"), battle.
 
 export type Sent = { sig: string; layer: "solana" | "er" };
 
-async function sendEr(tx: Transaction): Promise<string> {
-  tx.feePayer = me.publicKey;
+async function sendEr(tx: Transaction, byWallet = false): Promise<string> {
+  tx.feePayer = byWallet ? owner!.publicKey : me.publicKey;
   tx.recentBlockhash = (await er.getLatestBlockhash()).blockhash;
-  tx.sign(me);
-  const sig = await er.sendRawTransaction(tx.serialize(), { skipPreflight: true });
+  if (!byWallet) tx.sign(me);
+  const signed = byWallet ? await owner!.sign(tx) : tx;
+  const sig = await er.sendRawTransaction(signed.serialize(), { skipPreflight: true });
   const res = await er.confirmTransaction(sig, "confirmed");
   if (res.value.err) throw new Error(`ER transaction failed: ${JSON.stringify(res.value.err)}`);
   return sig;
@@ -336,55 +386,61 @@ export async function createBattle(opts: {
   bots: number;
 }): Promise<{ battle: string; sent: Sent[] }> {
   const seed = new BN(Date.now());
-  const battle = pda([Buffer.from("battle"), me.publicKey.toBuffer(), seed.toArrayLike(Buffer, "le", 8)]);
+  const who = player();
+  const battle = pda([Buffer.from("battle"), who.toBuffer(), seed.toArrayLike(Buffer, "le", 8)]);
   const vault = vaultOf(battle);
   const ixs = [
     await baseProgram.methods
       .createBattle(seed, opts.seats, opts.rounds, opts.crazy ? 1 : 0, opts.teams ? 1 : 0)
-      .accountsPartial({ creator: me.publicKey, pack: new PublicKey(opts.pack), battle, vault })
+      .accountsPartial({ creator: who, pack: new PublicKey(opts.pack), battle, vault })
       .instruction(),
+    ...(await sessionIxs(battle, 0)),
   ];
   // Bots take the last seats, so humans can join seats 1, 2, …
   for (let i = 0; i < opts.bots; i++) {
     ixs.push(
       await baseProgram.methods
         .addBot(opts.seats - 1 - i)
-        .accountsPartial({ player: me.publicKey, battle, vault })
+        .accountsPartial({ player: who, battle, vault })
         .instruction(),
     );
   }
   // A full table goes straight into the rollup in the same transaction.
-  if (opts.bots === opts.seats - 1) ixs.push(await delegateIx(battle, me.publicKey, seed));
-  const tx = new Transaction().add(...ixs);
-  const sig = await baseProgram.provider.sendAndConfirm!(tx);
+  if (opts.bots === opts.seats - 1) ixs.push(await delegateIx(battle, who, seed, who));
+  const sig = await sendAsPlayer(ixs);
   return { battle: battle.toBase58(), sent: [{ sig, layer: "solana" }] };
 }
 
-const delegateIx = (battle: PublicKey, creator: PublicKey, seed: BN) =>
+const delegateIx = (battle: PublicKey, creator: PublicKey, seed: BN, payer = me.publicKey) =>
   baseProgram.methods
     .delegateBattle(creator, seed)
-    .accountsPartial({ payer: me.publicKey, battle })
+    .accountsPartial({ payer, battle })
     .remainingAccounts([{ pubkey: ER_VALIDATOR, isSigner: false, isWritable: false }])
     .instruction();
 
 export async function joinBattle(b: BattleView, seat: number): Promise<Sent> {
   const battle = new PublicKey(b.address);
-  const sig = await baseProgram.methods
+  const ix = await baseProgram.methods
     .joinBattle(seat)
-    .accountsPartial({ player: me.publicKey, battle, vault: vaultOf(battle) })
-    .rpc();
+    .accountsPartial({ player: player(), battle, vault: vaultOf(battle) })
+    .instruction();
+  const sig = await sendAsPlayer([ix, ...(await sessionIxs(battle, seat))]);
   return { sig, layer: "solana" };
 }
 
 export async function cancelOrRefund(b: BattleView): Promise<Sent> {
   const battle = new PublicKey(b.address);
-  const sig = await baseProgram.methods
+  // Only the creator can cancel an open table early; a voided one refunds for anyone.
+  const byWallet = b.status === STATUS.OPEN && b.creator === owner?.publicKey.toBase58();
+  const ix = await baseProgram.methods
     .cancelBattle()
-    .accountsPartial({ caller: me.publicKey, battle, vault: vaultOf(battle), creator: new PublicKey(b.creator) })
+    .accountsPartial({ caller: byWallet ? owner!.publicKey : me.publicKey, battle, vault: vaultOf(battle), creator: new PublicKey(b.creator) })
     .remainingAccounts(seatMetas(b))
-    .rpc();
+    .instruction();
+  const sig = byWallet ? await sendAsPlayer([ix]) : await baseProgram.provider.sendAndConfirm!(new Transaction().add(ix));
   return { sig, layer: "solana" };
 }
+export const canCancel = (b: BattleView) => b.status === STATUS.OPEN && isMine(b.creator);
 
 const seatMetas = (b: BattleView): AccountMeta[] =>
   b.seats.slice(0, b.seatCount).map((s) => ({ pubkey: new PublicKey(s), isSigner: false, isWritable: true }));
@@ -472,12 +528,15 @@ export async function runStep(step: Step, b: BattleView): Promise<Sent> {
 /** The player's move: slam one card and call its price up (1) or down (2). */
 export async function slam(b: BattleView, seat: number, card: number, dir: number): Promise<Sent> {
   const feed = new PublicKey(ASSETS[b.items[b.pulls[seat][card]].asset].feed);
+  // The browser key signs whenever it owns the seat or holds its session, so there is no pop-up.
+  const guest = me.publicKey.toBase58();
+  const byWallet = !!owner && b.seats[seat] !== guest && b.sessions[seat] !== guest;
   const tx = await erProgram.methods
     .slam(seat, card, dir)
-    .accountsPartial({ caller: me.publicKey, battle: new PublicKey(b.address) })
+    .accountsPartial({ caller: byWallet ? owner!.publicKey : me.publicKey, battle: new PublicKey(b.address) })
     .remainingAccounts([{ pubkey: feed, isSigner: false, isWritable: false }])
     .transaction();
-  return { sig: await sendEr(tx), layer: "er" };
+  return { sig: await sendEr(tx, byWallet), layer: "er" };
 }
 
 export async function react(b: BattleView, emoji: number): Promise<Sent> {

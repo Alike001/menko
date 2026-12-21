@@ -1074,6 +1074,68 @@ export type Menko = {
       ]
     },
     {
+      "name": "setSession",
+      "docs": [
+        "Let a key kept in the player's browser slam for this seat, so a wallet signs once to sit",
+        "down and never again. Only the seat's owner can set it, and only before the table is delegated."
+      ],
+      "discriminator": [
+        156,
+        135,
+        126,
+        111,
+        184,
+        206,
+        194,
+        141
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true
+        },
+        {
+          "name": "battle",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  97,
+                  116,
+                  116,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "battle.creator",
+                "account": "battle"
+              },
+              {
+                "kind": "account",
+                "path": "battle.seed",
+                "account": "battle"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "seat",
+          "type": "u8"
+        },
+        {
+          "name": "session",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
       "name": "settle",
       "docs": [
         "Commit the finished (or voided) battle back to Solana and release it from the ER."
@@ -1348,6 +1410,11 @@ export type Menko = {
       "code": 6019,
       "name": "cannotCancel",
       "msg": "Battle cannot be cancelled yet"
+    },
+    {
+      "code": 6020,
+      "name": "notSeatOwner",
+      "msg": "Only the player in this seat can do that"
     }
   ],
   "types": [
@@ -1597,6 +1664,19 @@ export type Menko = {
                     "name": "slam"
                   }
                 },
+                4
+              ]
+            }
+          },
+          {
+            "name": "sessions",
+            "docs": [
+              "Optional session key per seat. It can slam for the seat and nothing else: entries,",
+              "refunds and winnings only ever move to and from the seat owner."
+            ],
+            "type": {
+              "array": [
+                "pubkey",
                 4
               ]
             }

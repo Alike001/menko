@@ -1,0 +1,27 @@
+import { SlamCalc } from "./widgets";
+
+# The slam
+
+Prices barely move in 20 seconds. We measured the live feeds: a typical 20-second move was about 0.02% for SOL, 0.03% for BTC and 0.04% for ETH. On its own that would almost never change who wins.
+
+So you get one slam. Pick a card and call its price **up** or **down**. From that moment, the card's real move counts 1,000 times.
+
+## Try it
+
+<SlamCalc />
+
+## The formula
+
+```
+value = normal value × (1 + 1000 × move in the direction you called)
+```
+
+The result is kept between 0 and 3 times the normal value. The program calculates it on chain in whole numbers, so everyone gets the same answer.
+
+## Good to know
+
+- You get one slam per battle, and you can't take it back.
+- The starting price is the oracle price at the moment your slam lands, not when the window opened.
+- Slamming early gives the price more time to move. Slamming late is safer.
+- A big card swings more dollars. A small one risks less.
+- Bots slam too. Their card and direction come from the last random draw, so nobody chooses for them.

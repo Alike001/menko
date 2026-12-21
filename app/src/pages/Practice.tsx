@@ -4,6 +4,7 @@ import { NO_PULL, STATUS, me, type BattleView, type Item, type Quote } from "../
 import { go, useNow, useQuotes, type Burner } from "../lib/hooks";
 import { useSounds } from "../lib/useSounds";
 import { Table, seatValues } from "../components/Table";
+import { sayError } from "../lib/errors";
 import { startBattle } from "./Play";
 
 // Same cards and odds as the on-chain Market Mix pack.
@@ -35,6 +36,7 @@ const fresh = (): BattleView => ({
   pulls: [Array(5).fill(NO_PULL), Array(5).fill(NO_PULL)], round: 0, vrfPending: 0, vrfRequestedAt: 0, randomness: [],
   nextAt: 0, bellAt: 0, openPrices: [], bellPrices: [], values: [0, 0], winnerMask: 0, reactions: [], reactionSeq: 0,
   createdAt: 0, lastProgressAt: 0,
+  sessions: ["", ""],
   slams: [{ card: 0, dir: 0, price: 0 }, { card: 0, dir: 0, price: 0 }],
 });
 
@@ -118,7 +120,7 @@ export function Practice({ burner }: { burner: Burner }) {
       const battle = await startBattle(burner, { pack: HOUSE_PACKS[0].address, seats: 2, rounds: 3, crazy: false, teams: false, bots: 1 }, 10_000_000);
       go(`/b/${battle}`);
     } catch (e) {
-      setErr((e as Error).message.slice(0, 160));
+      setErr(sayError(e));
     } finally {
       setBusy(false);
     }
@@ -181,7 +183,7 @@ export function Practice({ burner }: { burner: Burner }) {
           </div>
           <div className="cta">
             <button className="btn big" onClick={real} disabled={busy}>
-              {busy ? "Setting the table…" : "Play it on chain"}
+              {busy ? "Setting the table…" : "Play it for real"}
             </button>
             <button className="btn ghost big" onClick={again}>
               Practice again

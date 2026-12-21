@@ -42,4 +42,6 @@ pub enum MenkoError {
     UnknownValidator,
     #[msg("Battle cannot be cancelled yet")]
     CannotCancel,
+    #[msg("Only the player in this seat can do that")]
+    NotSeatOwner,
 }

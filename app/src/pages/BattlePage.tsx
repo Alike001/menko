@@ -6,14 +6,17 @@ import {
   explorerAccount,
   explorerTx,
   fetchPack,
+  canCancel,
+  cancelOrRefund,
   joinBattle,
-  me,
+  mySeat as seatOf,
   react,
   slam,
   type BattleView,
   type PackView,
 } from "../lib/chain";
 import { useBattle, useChainNow, useQuotes, type Burner } from "../lib/hooks";
+import { sayError } from "../lib/errors";
 import { useSounds } from "../lib/useSounds";
 import { Table, isEmpty, leaders, seatName, seatValues } from "../components/Table";
 
@@ -26,7 +29,7 @@ function phase(b: BattleView, nowSec: number, canSlam: boolean): { title: string
     const left = b.seatCount - b.joined;
     return { title: "Waiting for players", sub: `${left} seat${left === 1 ? "" : "s"} left · pot ${pot} SOL` };
   }
-  if (b.status === S.FULL && b.layer === "solana") return { title: "Table full", sub: "Moving the battle into the Ephemeral Rollup…" };
+  if (b.status === S.FULL && b.layer === "solana") return { title: "Table full", sub: "Moving the table onto the fast lane (a MagicBlock Ephemeral Rollup)…" };
   if ((b.status === S.FULL || b.status === S.PULLING) && b.round < b.rounds) {
     if (b.vrfPending) return { title: `Round ${b.round + 1} of ${b.rounds}`, sub: "Tearing the packs open: MagicBlock VRF is drawing every seat's card" };
     const wait = Math.max(0, Math.ceil(b.nextAt - nowSec));
@@ -72,7 +75,7 @@ function verifyRound(b: BattleView, r: number): { seat: number; word: number; ro
 }
 
 export function BattlePage({ address, burner }: { address: string; burner: Burner }) {
-  const funded = (burner.sol ?? 0) >= 0.003;
+  const funded = (burner.keySol ?? 0) >= 0.0015;
   const { battle: b, missing, log, note, refresh } = useBattle(address, funded);
   const now = useChainNow(100);
   useSounds(b);
@@ -111,7 +114,7 @@ export function BattlePage({ address, burner }: { address: string; burner: Burne
   if (missing) return <main className="page narrow"><h1 className="h1">No battle here</h1><p>That address is not a Menko battle. <a href="#/play">Find one to play →</a></p></main>;
   if (!b) return <main className="page narrow"><p className="muted">Loading the table…</p></main>;
 
-  const mySeat = b.seats.slice(0, b.seatCount).findIndex((s, i) => s === me.publicKey.toBase58() && !b.isBot[i]);
+  const mySeat = seatOf(b);
   const mine = mySeat >= 0;
   const canSlam = mine && b.status === STATUS.MARKET && b.slams[mySeat].dir === 0 && now < b.bellAt;
   const ph = phase(b, now, canSlam);
@@ -122,17 +125,17 @@ export function BattlePage({ address, burner }: { address: string; burner: Burne
 
   const join = async (seat: number) => {
     setErr("");
-    setBusy("Taking your seat…");
+    setBusy(burner.kind === "wallet" ? "Approve once in your wallet…" : "Taking your seat…");
     try {
-      if ((burner.sol ?? 0) < b.entryLamports / 1e9 + 0.003 && !(await burner.fund())) {
-        throw new Error("Couldn't get devnet SOL for your burner. Try again in a minute.");
+      if ((burner.sol ?? 0) < b.entryLamports / 1e9 + (burner.kind === "wallet" ? 0.006 : 0.003) && !(await burner.fund())) {
+        throw new Error("The test-SOL faucet is busy. Try again in a minute.");
       }
       const sent = await joinBattle(b, seat);
       note(`You took seat ${seat + 1} (entry ${b.entryLamports / 1e9} SOL into the vault)`, sent);
       burner.refresh();
       await refresh();
     } catch (e) {
-      setErr((e as Error).message.slice(0, 160));
+      setErr(sayError(e));
     } finally {
       setBusy("");
     }
@@ -153,6 +156,20 @@ export function BattlePage({ address, burner }: { address: string; burner: Burne
       await refresh();
     } catch {
       setErr("That slam didn't land in time.");
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const cancel = async () => {
+    setErr("");
+    setBusy(burner.kind === "wallet" ? "Approve in your wallet…" : "Refunding…");
+    try {
+      note("You closed the table; every entry was refunded", await cancelOrRefund(b));
+      await refresh();
+      burner.refresh();
+    } catch (e) {
+      setErr(sayError(e));
     } finally {
       setBusy("");
     }
@@ -184,7 +201,7 @@ export function BattlePage({ address, burner }: { address: string; burner: Burne
         <div className="pot">
           <span>Pot</span>
           <b>{pot} SOL</b>
-          <small>{b.layer === "er" ? "Playing in the Ephemeral Rollup" : "On Solana"}</small>
+          <small>{b.layer === "er" ? "Playing on the rollup" : "On Solana"}</small>
         </div>
       </div>
 
@@ -220,7 +237,12 @@ export function BattlePage({ address, burner }: { address: string; burner: Burne
             <button className="btn ghost" onClick={share}>
               Copy invite link
             </button>
-            {b.seats.slice(0, b.seatCount).some((_, i) => isEmpty(b, i)) && <span className="muted">Share it: anyone can take a seat.</span>}
+            {b.seats.slice(0, b.seatCount).some((_, i) => isEmpty(b, i)) && <span className="muted">Share it: anyone can take a seat, no wallet needed.</span>}
+            {canCancel(b) && (
+              <button className="link" onClick={cancel} disabled={!!busy}>
+                Close the table and refund
+              </button>
+            )}
           </>
         )}
         {b.layer === "er" && (
@@ -255,7 +277,7 @@ export function BattlePage({ address, burner }: { address: string; burner: Burne
         {err && <span className="err">{err}</span>}
         {!funded && b.status !== STATUS.PAID && (
           <button className="btn ghost" onClick={() => burner.fund()} disabled={burner.funding}>
-            {burner.funding ? "Getting devnet SOL…" : "Get devnet SOL to play and react"}
+            {burner.funding ? "Getting devnet SOL…" : "Get free test SOL to join in"}
           </button>
         )}
       </div>

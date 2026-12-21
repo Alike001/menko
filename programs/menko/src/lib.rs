@@ -163,6 +163,20 @@ pub mod menko {
         )
     }
 
+    /// Let a key kept in the player's browser slam for this seat, so a wallet signs once to sit
+    /// down and never again. Only the seat's owner can set it, and only before the table is delegated.
+    pub fn set_session(ctx: Context<SetSession>, seat: u8, session: Pubkey) -> Result<()> {
+        let b = &mut ctx.accounts.battle;
+        require!(b.status == status::OPEN || b.status == status::FULL, MenkoError::WrongStage);
+        let s = seat as usize;
+        require!(
+            s < b.seat_count as usize && !b.is_bot[s] && b.seats[s] == ctx.accounts.owner.key(),
+            MenkoError::NotSeatOwner
+        );
+        b.sessions[s] = session;
+        Ok(())
+    }
+
     /// Move a full battle into the Ephemeral Rollup. Anyone can call it.
     pub fn delegate_battle(ctx: Context<DelegateBattle>, creator: Pubkey, seed: u64) -> Result<()> {
         {
@@ -360,7 +374,7 @@ pub mod menko {
         require!(
             s < b.seat_count as usize
                 && !b.is_bot[s]
-                && b.seats[s] == ctx.accounts.caller.key()
+                && can_play(b, s, &ctx.accounts.caller.key())
                 && card < b.rounds
                 && (direction == dir::UP || direction == dir::DOWN)
                 && b.slams[s].dir == dir::NONE,
@@ -449,6 +463,11 @@ pub mod menko {
 }
 
 // ───────────────────────────── helpers ─────────────────────────────
+
+/// The seat's owner, or the session key the owner chose for this battle.
+fn can_play(b: &Battle, seat: usize, who: &Pubkey) -> bool {
+    b.seats[seat] == *who || (b.sessions[seat] != Pubkey::default() && b.sessions[seat] == *who)
+}
 
 fn take_seat(b: &mut Battle, seat: u8, owner: Pubkey, bot: bool) -> Result<()> {
     let s = seat as usize;
@@ -609,6 +628,17 @@ pub struct JoinBattle<'info> {
     #[account(mut, seeds = [VAULT_SEED, battle.key().as_ref()], bump = vault.bump)]
     pub vault: Account<'info, Vault>,
     pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct SetSession<'info> {
+    pub owner: Signer<'info>,
+    #[account(
+        mut,
+        seeds = [BATTLE_SEED, battle.creator.as_ref(), &battle.seed.to_le_bytes()],
+        bump = battle.bump
+    )]
+    pub battle: Box<Account<'info, Battle>>,
 }
 
 #[delegate]

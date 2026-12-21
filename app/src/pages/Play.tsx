@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ASSETS, HOUSE_PACKS, RARITY, cardUsd, fmtQty, fmtUsd } from "../lib/assets";
 import { createBattle, fetchPack, listBattles, type BattleView, type PackView } from "../lib/chain";
+import { sayError } from "../lib/errors";
 import { go, useQuotes, type Burner } from "../lib/hooks";
 
 export function usePacks(): PackView[] {
@@ -13,15 +14,15 @@ export function usePacks(): PackView[] {
   return packs;
 }
 
-/** Create a battle, funding the burner first if needed. Shared by the landing CTA and the lobby. */
+/** Create a battle, topping the player up with test SOL first if needed. */
 export async function startBattle(
   burner: Burner,
   opts: { pack: string; seats: number; rounds: number; crazy: boolean; teams: boolean; bots: number },
   entryLamports: number,
 ): Promise<string> {
-  const need = (entryLamports * (1 + opts.bots)) / 1e9 + 0.012;
+  const need = (entryLamports * (1 + opts.bots)) / 1e9 + (burner.kind === "wallet" ? 0.018 : 0.012);
   if ((burner.sol ?? 0) < need && !(await burner.fund())) {
-    throw new Error("The devnet faucet is busy. Try again in a minute.");
+    throw new Error("The test-SOL faucet is busy. Try again in a minute.");
   }
   const { battle } = await createBattle(opts);
   burner.refresh();
@@ -38,7 +39,8 @@ function PackCard({ p, selected, onPick }: { p: PackView; selected: boolean; onP
       <ul className="pack-items">
         {p.items.map((it, i) => (
           <li key={i} className={`r${it.rarity}`}>
-            <span className="sym" style={{ color: ASSETS[it.asset].ink }}>
+            <img src={`/coins/${ASSETS[it.asset].symbol}.webp`} alt="" width={18} height={18} loading="lazy" />
+            <span className="sym">
               {ASSETS[it.asset].symbol}
             </span>
             <span className="qty">{fmtQty(it.qtyNano)}</span>
@@ -102,7 +104,7 @@ export function Play({ burner }: { burner: Burner }) {
       const battle = await startBattle(burner, { pack, seats, rounds, crazy, teams: teams && seats === 4, bots }, chosen.priceLamports);
       go(`/b/${battle}`);
     } catch (e) {
-      setErr((e as Error).message.slice(0, 160));
+      setErr(sayError(e));
     } finally {
       setBusy(false);
     }
@@ -110,8 +112,8 @@ export function Play({ burner }: { burner: Burner }) {
 
   return (
     <main className="page">
-      <h1 className="h1">Pick a pack</h1>
-      <p className="lede">Everyone at the table opens the same pack. Each card is an amount of a real coin, priced live.</p>
+      <h1 className="h1">Pick a pack, start a battle</h1>
+      <p className="lede">Everyone at the table opens the same pack. New here? <a href="#/practice">Play a 30-second practice round first</a>.</p>
       <div className="packs">
         {packs.length === 0 && <p className="muted">Loading packs from Solana…</p>}
         {packs.map((p) => (
@@ -120,60 +122,68 @@ export function Play({ burner }: { burner: Burner }) {
       </div>
 
       <div className="setup">
-        <fieldset>
-          <legend>Players</legend>
-          {[2, 3, 4].map((n) => (
-            <button key={n} className={`seg ${seats === n ? "on" : ""}`} onClick={() => setSeats(n)}>
-              {n}
-            </button>
-          ))}
-        </fieldset>
-        <fieldset>
-          <legend>Rounds</legend>
-          {[3, 5].map((n) => (
-            <button key={n} className={`seg ${rounds === n ? "on" : ""}`} onClick={() => setRounds(n)}>
-              {n}
-            </button>
-          ))}
-        </fieldset>
-        <fieldset>
-          <legend>Mode</legend>
-          <button className={`seg ${!crazy ? "on" : ""}`} onClick={() => setCrazy(false)}>
-            Highest wins
+        <div className="versus" role="group" aria-label="Who are you playing?">
+          <button className={`vs-opt ${withBots ? "on" : ""}`} aria-pressed={withBots} onClick={() => setWithBots(true)}>
+            <b>Play a bot</b>
+            <span>Starts right away</span>
           </button>
-          <button className={`seg ${crazy ? "on" : ""}`} onClick={() => setCrazy(true)} title="Lowest total at the bell wins">
-            Crazy
+          <button className={`vs-opt ${!withBots ? "on" : ""}`} aria-pressed={!withBots} onClick={() => setWithBots(false)}>
+            <b>Invite people</b>
+            <span>Get a link to share</span>
           </button>
-        </fieldset>
-        {seats === 4 && (
-          <fieldset>
-            <legend>Teams</legend>
-            <button className={`seg ${!teams ? "on" : ""}`} onClick={() => setTeams(false)}>
-              Free for all
-            </button>
-            <button className={`seg ${teams ? "on" : ""}`} onClick={() => setTeams(true)}>
-              2v2
-            </button>
-          </fieldset>
-        )}
-        <fieldset>
-          <legend>Other seats</legend>
-          <button className={`seg ${withBots ? "on" : ""}`} onClick={() => setWithBots(true)}>
-            Fill with bots
-          </button>
-          <button className={`seg ${!withBots ? "on" : ""}`} onClick={() => setWithBots(false)}>
-            Invite people
-          </button>
-        </fieldset>
+        </div>
         <div className="setup-go">
           <button className="btn big" onClick={create} disabled={busy || !chosen}>
-            {busy ? "Setting the table…" : withBots ? "Start the battle" : "Open the table"}
+            {busy ? (burner.kind === "wallet" ? "Approve once in your wallet…" : "Setting the table…") : withBots ? "Start the battle" : "Open the table"}
           </button>
           <span className="muted small">
-            {chosen ? `${(chosen.priceLamports * (1 + bots)) / 1e9} SOL from your burner (devnet, free)` : ""}
+            {chosen ? `${(chosen.priceLamports * (1 + bots)) / 1e9} test SOL · ${burner.kind === "wallet" ? "one approval, then no pop-ups" : "free, no wallet needed"}` : ""}
           </span>
-          {err && <span className="err">{err}</span>}
+          {err && <span className="err" role="alert">{err}</span>}
         </div>
+        <details className="more">
+          <summary>
+            Table options <span className="muted">{seats} players · {rounds} rounds{crazy ? " · Crazy" : ""}{teams && seats === 4 ? " · 2v2" : ""}</span>
+          </summary>
+          <div className="more-in">
+            <fieldset>
+              <legend>Players</legend>
+              {[2, 3, 4].map((n) => (
+                <button key={n} className={`seg ${seats === n ? "on" : ""}`} aria-pressed={seats === n} onClick={() => setSeats(n)}>
+                  {n}
+                </button>
+              ))}
+            </fieldset>
+            <fieldset>
+              <legend>Rounds</legend>
+              {[3, 5].map((n) => (
+                <button key={n} className={`seg ${rounds === n ? "on" : ""}`} aria-pressed={rounds === n} onClick={() => setRounds(n)}>
+                  {n}
+                </button>
+              ))}
+            </fieldset>
+            <fieldset>
+              <legend>Who wins</legend>
+              <button className={`seg ${!crazy ? "on" : ""}`} aria-pressed={!crazy} onClick={() => setCrazy(false)}>
+              Biggest hand
+            </button>
+              <button className={`seg ${crazy ? "on" : ""}`} aria-pressed={crazy} onClick={() => setCrazy(true)}>
+              Smallest hand (Crazy)
+            </button>
+            </fieldset>
+            {seats === 4 && (
+              <fieldset>
+                <legend>Teams</legend>
+                <button className={`seg ${!teams ? "on" : ""}`} aria-pressed={!teams} onClick={() => setTeams(false)}>
+              Everyone for themselves
+            </button>
+                <button className={`seg ${teams ? "on" : ""}`} aria-pressed={teams} onClick={() => setTeams(true)}>
+              2 v 2
+            </button>
+              </fieldset>
+            )}
+          </div>
+        </details>
       </div>
 
       <div className="lists">

@@ -3,6 +3,7 @@ import { HOUSE_PACKS, cardUsd, fmtUsd, slamFactor } from "../lib/assets";
 import { NO_PULL, STATUS, me, type BattleView, type Item, type Quote } from "../lib/chain";
 import { go, useNow, useQuotes, type Burner } from "../lib/hooks";
 import { useSounds } from "../lib/useSounds";
+import { BestSlamNote, Confetti } from "../components/Extras";
 import { Table, seatValues } from "../components/Table";
 import { sayError } from "../lib/errors";
 import { startBattle } from "./Play";
@@ -74,6 +75,7 @@ export function Practice({ burner }: { burner: Burner }) {
         return {
           ...x,
           status: STATUS.MARKET,
+          openPrices: ITEMS.map((i) => quotesRef.current[i.asset].raw),
           bellAt: Date.now() / 1000 + WINDOW,
           slams: [x.slams[0], { card, dir: 1 + rand(2), price }],
         };
@@ -175,6 +177,8 @@ export function Practice({ burner }: { burner: Burner }) {
         </div>
       )}
       <Table b={b} quotes={quotes} onSlam={market && left > 0 ? slam : undefined} />
+      {done && <BestSlamNote b={b} seat={0} won={won} />}
+      {done && won && <Confetti />}
       {done && (
         <div className="next">
           <div>

@@ -15,9 +15,12 @@ import {
   type BattleView,
   type PackView,
 } from "../lib/chain";
-import { useBattle, useChainNow, useQuotes, type Burner } from "../lib/hooks";
+import { go, useBattle, useChainNow, useQuotes, type Burner } from "../lib/hooks";
 import { sayError } from "../lib/errors";
+import { useReplay } from "../lib/replay";
 import { useSounds } from "../lib/useSounds";
+import { BestSlamNote, CheatPanel, Confetti, InviteQr } from "../components/Extras";
+import { startBattle } from "./Play";
 import { Table, isEmpty, leaders, seatName, seatValues } from "../components/Table";
 
 const EMOJI = ["🔥", "😱", "😂", "👏", "💎", "🪦"];
@@ -74,11 +77,12 @@ function verifyRound(b: BattleView, r: number): { seat: number; word: number; ro
   });
 }
 
-export function BattlePage({ address, burner }: { address: string; burner: Burner }) {
+export function BattlePage({ address, replay: autoReplay, burner }: { address: string; replay: boolean; burner: Burner }) {
   const funded = (burner.keySol ?? 0) >= 0.0015;
   const { battle: b, missing, log, note, refresh } = useBattle(address, funded);
   const now = useChainNow(100);
-  useSounds(b);
+  const re = useReplay(b, autoReplay);
+  useSounds(re.view ?? b);
   const assets = useMemo(() => (b ? b.items.map((i) => i.asset) : []), [b?.items.length, b?.address]); // eslint-disable-line react-hooks/exhaustive-deps
   const live = !!b && b.status !== STATUS.PAID && b.status !== STATUS.DONE;
   const quotes = useQuotes(live ? assets : [], 500);
@@ -175,6 +179,20 @@ export function BattlePage({ address, burner }: { address: string; burner: Burne
     }
   };
 
+  const bots = b.isBot.slice(0, b.seatCount).filter(Boolean).length;
+  const onlyBots = bots === b.seatCount - 1;
+  const rematch = async () => {
+    setErr("");
+    setBusy(burner.kind === "wallet" ? "Approve once in your wallet…" : "Setting the table…");
+    try {
+      const opts = { pack: b.pack, seats: b.seatCount, rounds: b.rounds, crazy: b.mode === 1, teams: b.teams === 1, bots };
+      go(`/b/${await startBattle(burner, opts, b.entryLamports)}`);
+    } catch (e) {
+      setErr(sayError(e));
+      setBusy("");
+    }
+  };
+
   const share = () => {
     navigator.clipboard?.writeText(window.location.href).catch(() => {});
     setBusy("Link copied");
@@ -183,6 +201,7 @@ export function BattlePage({ address, burner }: { address: string; burner: Burne
 
   const final = b.status === STATUS.DONE || b.status === STATUS.PAID;
   const drawn = b.round;
+  const clock = re.playing ? re.left : ph.clock;
 
   return (
     <main className="page battle">
@@ -193,10 +212,16 @@ export function BattlePage({ address, burner }: { address: string; burner: Burne
             {b.teams === 1 ? " · 2v2" : ""}
           </div>
           <h1 className="h1 phase-title">
-            {ph.title}
-            {ph.clock !== undefined && <span className="clock">{ph.clock.toFixed(1)}s</span>}
+            {re.playing ? "Replay" : ph.title}
+            {clock !== undefined && <span className="clock">{clock.toFixed(1)}s</span>}
           </h1>
-          <p className="phase-sub">{ph.sub}</p>
+          <p className="phase-sub">
+            {!re.playing
+              ? ph.sub
+              : re.left === undefined
+                ? `Round ${Math.min(b.rounds, re.dealt + 1)} of ${b.rounds}, as it was dealt on chain`
+                : "Sped up. Slams, start and end prices are from the chain; the line between them is drawn straight."}
+          </p>
         </div>
         <div className="pot">
           <span>Pot</span>
@@ -205,13 +230,13 @@ export function BattlePage({ address, burner }: { address: string; burner: Burne
         </div>
       </div>
 
-      {ph.clock !== undefined && (
+      {clock !== undefined && (
         <div className="bell-bar" aria-hidden>
-          <i style={{ width: `${Math.max(0, Math.min(1, ph.clock / 20)) * 100}%` }} />
+          <i style={{ width: `${Math.max(0, Math.min(1, clock / 20)) * 100}%` }} />
         </div>
       )}
 
-      {final && winners.length > 0 && (
+      {final && !re.playing && winners.length > 0 && (
         <div className="result">
           <b>{winners.map((w) => seatName(b, w)).join(" & ")}</b>{" "}
           {winners.length > 1 ? "split" : winners[0] === mySeat ? "win" : "wins"} the {pot} SOL pot
@@ -221,7 +246,7 @@ export function BattlePage({ address, burner }: { address: string; burner: Burne
       )}
 
       <div className="table-wrap">
-        <Table b={b} quotes={quotes} onJoin={b.status === STATUS.OPEN && !mine ? join : undefined} onSlam={canSlam && !busy ? doSlam : undefined} />
+        <Table b={re.view ?? b} quotes={re.quotes ?? quotes} onJoin={b.status === STATUS.OPEN && !mine ? join : undefined} onSlam={canSlam && !busy ? doSlam : undefined} />
         <div className="floaters" aria-hidden>
           {floating.map((f) => (
             <span key={f.id} style={{ left: `${f.x}%` }}>
@@ -230,6 +255,11 @@ export function BattlePage({ address, burner }: { address: string; burner: Burne
           ))}
         </div>
       </div>
+
+      {mine && b.status === STATUS.MARKET && b.slams[mySeat].dir !== 0 && now < b.bellAt - 1 && <CheatPanel b={b} seat={mySeat} />}
+      {final && mine && !re.playing && <BestSlamNote b={b} seat={mySeat} won={winners.includes(mySeat)} />}
+      {final && mine && !re.playing && !autoReplay && winners.includes(mySeat) && <Confetti />}
+      {b.status === STATUS.OPEN && <InviteQr url={window.location.href} />}
 
       <div className="battle-actions">
         {b.status === STATUS.OPEN && (
@@ -256,8 +286,18 @@ export function BattlePage({ address, burner }: { address: string; burner: Burne
         )}
         {final && (
           <>
-            <a className="btn" href="#/play">
-              Play again
+            {mine && (
+              <button className="btn" onClick={rematch} disabled={!!busy}>
+                {onlyBots ? "Rematch" : "New table, same rules"}
+              </button>
+            )}
+            {re.canPlay && (
+              <button className={mine ? "btn ghost" : "btn"} onClick={re.playing ? re.stop : re.play}>
+                {re.playing ? "Skip to the result" : "Watch the replay"}
+              </button>
+            )}
+            <a className={mine ? "link" : "btn ghost"} href="#/play">
+              {mine ? "Change the pack" : "Play your own"}
             </a>
             <a
               className="btn ghost"
@@ -267,7 +307,7 @@ export function BattlePage({ address, burner }: { address: string; burner: Burne
                 mine && winners.includes(mySeat)
                   ? `I just won a pack battle on Menko with a ${fmtUsd(values[mySeat])} hand. Every card is real crypto, priced live on @magicblock.`
                   : `Watch this pack battle on Menko: every card is real crypto, priced live on @magicblock.`,
-              )}&url=${encodeURIComponent(window.location.href)}`}
+              )}&url=${encodeURIComponent(`${window.location.origin}/#/b/${b.address}/replay`)}`}
             >
               Share on X
             </a>

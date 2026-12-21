@@ -237,10 +237,10 @@ export function Landing({ burner }: { burner: Burner }) {
             <p>A real on-chain battle. We make a test key in your browser and fill it with free test SOL.</p>
             <span className="way-go">{busy ? "Setting the table…" : "Play a real battle"}</span>
           </button>
-          <button className="way" onClick={openWallet}>
+          <button className="way" onClick={() => (burner.kind === "wallet" ? go("/play") : openWallet())}>
             <h3>Your wallet</h3>
             <p>Phantom, Solflare, Backpack and others. Approve once when you sit down; winnings land in your wallet.</p>
-            <span className="way-go">{burner.kind === "wallet" ? "Connected" : "Connect wallet"}</span>
+            <span className="way-go">{burner.kind === "wallet" ? "Connected. Go to the lobby" : "Connect wallet"}</span>
           </button>
         </div>
       </section>
@@ -261,6 +261,18 @@ export function Landing({ burner }: { burner: Burner }) {
                 <p>{a}</p>
               </figure>
             ))}
+          </div>
+          <div className="dare">
+            <div>
+              <h3>Still not sure? Try to cheat.</h3>
+              <p>
+                During a real battle you can press a button to slam twice, slam a rival's card or ring the bell early. The program refuses, and
+                shows you its answer on chain. Afterwards, replay the whole battle from what Solana stored.
+              </p>
+            </div>
+            <a className="btn big" href="#/play">
+              Start a battle
+            </a>
           </div>
         </div>
       </section>

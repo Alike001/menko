@@ -12,6 +12,10 @@ Each round, MagicBlock VRF returns 32 random bytes with a proof. One draw serves
 
 Bots use the same bytes in the same way.
 
+## Try to cheat
+
+After you slam, three buttons appear under the table: slam again, slam a rival's card, or ring the bell early. Each one sends a real transaction to the live program. You see its answer and a link to the refused transaction.
+
 ## What stops cheating
 
 | Someone could try to | Why it fails |
@@ -24,6 +28,10 @@ Bots use the same bytes in the same way.
 | Move the table to a rigged server | Only MagicBlock's own devnet validators are accepted |
 
 Our end-to-end script tries nine attacks on devnet and stops if any of them works. The links are in the [README](https://github.com/Alike001/menko#proof-on-devnet).
+
+## Replays
+
+The battle account keeps every card, slam, and the prices at the start of the slam window and at the bell. A replay is rebuilt from that. The prices in between weren't stored, so the replay draws a straight line between them.
 
 ## What you still have to trust
 

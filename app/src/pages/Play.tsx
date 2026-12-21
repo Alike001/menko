@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ASSETS, HOUSE_PACKS, RARITY, cardUsd, fmtQty, fmtUsd } from "../lib/assets";
 import { createBattle, fetchPack, listBattles, type BattleView, type PackView } from "../lib/chain";
+import { slamFactor } from "../lib/assets";
 import { sayError } from "../lib/errors";
 import { go, useQuotes, type Burner } from "../lib/hooks";
 
@@ -55,10 +56,69 @@ function PackCard({ p, selected, onPick }: { p: PackView; selected: boolean; onP
   );
 }
 
+type Rank = { who: string; played: number; won: number; hand: number; slam: number };
+
+/** Built in the browser from the finished battles on devnet. Bots don't count. */
+function rank(done: BattleView[]): Rank[] {
+  const by = new Map<string, Rank>();
+  for (const b of done) {
+    const seen = new Set<string>();
+    for (let s = 0; s < b.seatCount; s++) {
+      if (b.isBot[s] || seen.has(b.seats[s])) continue;
+      seen.add(b.seats[s]);
+      const r = by.get(b.seats[s]) ?? { who: b.seats[s], played: 0, won: 0, hand: 0, slam: 0 };
+      r.played++;
+      if (b.winnerMask & (1 << s)) r.won++;
+      r.hand = Math.max(r.hand, b.values[s] / 1e6);
+      const sl = b.slams[s];
+      if (sl.dir) r.slam = Math.max(r.slam, slamFactor(sl.dir, sl.price, b.bellPrices[b.pulls[s][sl.card]]));
+      by.set(r.who, r);
+    }
+  }
+  return [...by.values()].sort((x, y) => y.won - x.won || y.slam - x.slam).slice(0, 10);
+}
+
+function Leaderboard({ done, me }: { done: BattleView[]; me: string }) {
+  const rows = rank(done);
+  if (!rows.length) return null;
+  return (
+    <section className="ranks">
+      <h2 className="h3">Leaderboard</h2>
+      <p className="muted small">Counted from the finished battles on devnet. Bots are left out.</p>
+      <div className="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Player</th>
+              <th>Wins</th>
+              <th>Battles</th>
+              <th>Best hand</th>
+              <th>Best slam</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={r.who} className={r.who === me ? "on" : ""}>
+                <td>{i + 1}</td>
+                <td>{r.who === me ? "You" : `${r.who.slice(0, 4)}…${r.who.slice(-4)}`}</td>
+                <td>{r.won}</td>
+                <td>{r.played}</td>
+                <td>{fmtUsd(r.hand)}</td>
+                <td>{r.slam ? `×${r.slam.toFixed(2)}` : "none"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 function BattleRow({ b, packs, action }: { b: BattleView; packs: PackView[]; action: string }) {
   const pack = packs.find((p) => p.address === b.pack);
   return (
-    <a className="brow" href={`#/b/${b.address}`}>
+    <a className="brow" href={`#/b/${b.address}${action === "Replay" ? "/replay" : ""}`}>
       <span className="brow-pack">{pack?.name ?? "Pack"}</span>
       <span className="muted">
         {b.joined}/{b.seatCount} seats · {b.rounds} rounds{b.mode === 1 ? " · Crazy" : ""}
@@ -112,6 +172,14 @@ export function Play({ burner }: { burner: Burner }) {
 
   return (
     <main className="page">
+      {burner.kind === "wallet" && (
+        <p className="hello">
+          {burner.walletIcon && <img src={burner.walletIcon} alt="" width={22} height={22} />}
+          <span>
+            {burner.walletName} is connected. Pick a pack, press <b>Start the battle</b>, approve once, and you're in.
+          </span>
+        </p>
+      )}
       <h1 className="h1">Pick a pack, start a battle</h1>
       <p className="lede">Everyone at the table opens the same pack. New here? <a href="#/practice">Play a 30-second practice round first</a>.</p>
       <div className="packs">
@@ -212,6 +280,7 @@ export function Play({ burner }: { burner: Burner }) {
           )}
         </section>
       </div>
+      {lists && <Leaderboard done={lists.done} me={burner.address} />}
     </main>
   );
 }

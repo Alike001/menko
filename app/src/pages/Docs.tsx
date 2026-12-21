@@ -6,10 +6,12 @@ import Fairness from "../docs/fairness.mdx";
 import Rules from "../docs/rules.mdx";
 import Slam from "../docs/slam.mdx";
 import Start from "../docs/start.mdx";
+import Try from "../docs/try.mdx";
 import Wallets from "../docs/wallets.mdx";
 
 const PAGES = [
   { slug: "start", title: "Start here", Body: Start },
+  { slug: "try", title: "Try every feature", Body: Try },
   { slug: "rules", title: "Rules", Body: Rules },
   { slug: "slam", title: "The slam", Body: Slam },
   { slug: "wallets", title: "Guest or wallet", Body: Wallets },

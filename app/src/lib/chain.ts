@@ -331,7 +331,7 @@ export async function listBattles(): Promise<{ open: BattleView[]; live: BattleV
       .map(dec("er"))
       .filter((b): b is BattleView => !!b && b.status >= STATUS.FULL && b.status <= STATUS.DONE && now - b.lastProgressAt < 600)
       .sort(byNew),
-    done: paid.map(dec("solana")).filter((b): b is BattleView => !!b).sort(byNew).slice(0, 12),
+    done: paid.map(dec("solana")).filter((b): b is BattleView => !!b).sort(byNew),
     settled: paid.length,
   };
 }
@@ -537,6 +537,38 @@ export async function slam(b: BattleView, seat: number, card: number, dir: numbe
     .remainingAccounts([{ pubkey: feed, isSigner: false, isWritable: false }])
     .transaction();
   return { sig: await sendEr(tx, byWallet), layer: "er" };
+}
+
+export type Cheat = "twice" | "rival" | "bell";
+export type CheatResult = { blocked: boolean; text: string; sig?: string };
+
+/** Sends a transaction that breaks the rules, signed by this browser's key, and reports what the program said. */
+export async function tryCheat(kind: Cheat, b: BattleView, seat: number): Promise<CheatResult> {
+  const battle = new PublicKey(b.address);
+  const accounts = { caller: me.publicKey, battle };
+  let tx: Transaction;
+  if (kind === "bell") {
+    tx = await erProgram.methods.ringBell().accountsPartial(accounts).remainingAccounts(feedMetas(b)).transaction();
+  } else {
+    const target = kind === "twice" ? seat : (seat + 1) % b.seatCount;
+    const card = kind === "twice" ? (b.slams[seat].card + 1) % b.rounds : 0;
+    const feed = new PublicKey(ASSETS[b.items[b.pulls[target][card]].asset].feed);
+    tx = await erProgram.methods
+      .slam(target, card, 1)
+      .accountsPartial(accounts)
+      .remainingAccounts([{ pubkey: feed, isSigner: false, isWritable: false }])
+      .transaction();
+  }
+  tx.feePayer = me.publicKey;
+  tx.recentBlockhash = (await er.getLatestBlockhash()).blockhash;
+  tx.sign(me);
+  const sig = await er.sendRawTransaction(tx.serialize(), { skipPreflight: true });
+  const { value } = await er.confirmTransaction(sig, "confirmed");
+  if (!value.err) return { blocked: false, sig, text: "The bell was due by then, so it was allowed to ring." };
+  const code = (value.err as { InstructionError?: [number, { Custom?: number }] }).InstructionError?.[1]?.Custom;
+  const known = (idl.errors as { code: number; name: string; msg?: string }[]).find((e) => e.code === code);
+  if (known?.name === "WrongStage") return { blocked: true, sig, text: "The slam window had already closed." };
+  return { blocked: true, sig, text: known?.msg ? `The program said: "${known.msg}".` : "The program refused it." };
 }
 
 export async function react(b: BattleView, emoji: number): Promise<Sent> {

@@ -2,7 +2,7 @@ import { WalletReadyState } from "@solana/wallet-adapter-base";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useEffect, useRef, useState } from "react";
 import { explorerAccount } from "../lib/chain";
-import type { Burner } from "../lib/hooks";
+import { go, type Burner } from "../lib/hooks";
 
 const OPEN_EVENT = "menko:wallet";
 export const openWallet = () => window.dispatchEvent(new Event(OPEN_EVENT));
@@ -12,6 +12,11 @@ const APPS = [
   { name: "Phantom", get: "https://phantom.com/download", app: () => `https://phantom.app/ul/browse/${here()}?ref=${encodeURIComponent(window.location.origin)}` },
   { name: "Solflare", get: "https://solflare.com/download", app: () => `https://solflare.com/ul/v1/browse/${here()}?ref=${encodeURIComponent(window.location.origin)}` },
 ];
+/** Connecting is never the goal, playing is: go to the lobby unless they're already at a table. */
+const toGame = () => {
+  document.querySelector<HTMLDialogElement>("dialog.wallet-dlg")?.close();
+  if (!window.location.hash.startsWith("#/b/")) go("/play");
+};
 const isPhone = /iPhone|iPad|Android/i.test(navigator.userAgent);
 
 /** One dialog for everything about "who am I playing as". */
@@ -31,12 +36,20 @@ export function WalletDialog({ burner }: { burner: Burner }) {
     return () => window.removeEventListener(OPEN_EVENT, open);
   }, []);
 
-  // `select` takes effect on the next render, so connect once the choice is in place.
+  // `select` takes effect on the next render, and some wallets then connect by themselves.
+  // Either way, once the picked wallet is connected the player goes to a game.
   useEffect(() => {
-    if (!picked || wallet?.adapter.name !== picked || connected) return;
-    setPicked(null);
-    connect().catch(() => setErr("The wallet didn't connect. Unlock it and try again."));
-  }, [picked, wallet, connected, connect]);
+    if (!picked || wallet?.adapter.name !== picked) return;
+    if (connected) {
+      setPicked(null);
+      toGame();
+    } else if (!connecting) {
+      connect().catch(() => {
+        setPicked(null);
+        setErr("The wallet didn't connect. Unlock it and try again.");
+      });
+    }
+  }, [picked, wallet, connected, connecting, connect]);
 
   const fund = async () => {
     setErr("");
@@ -75,13 +88,16 @@ export function WalletDialog({ burner }: { burner: Burner }) {
               You approve <b>once per battle</b>, when you sit down. That also lets this browser slam for your seat, and nothing else. Winnings go straight
               to your wallet.
             </p>
-            <button className="btn ghost" onClick={() => disconnect().catch(() => {})}>
+            <button className="btn big" onClick={toGame}>
+              Go to a battle
+            </button>
+            <button className="link" onClick={() => disconnect().catch(() => {})}>
               Disconnect and play as guest
             </button>
           </>
         ) : (
           <>
-            <p className="small">Nothing to set up: a test key lives in this browser. Prefer your own wallet? Connect it here.</p>
+            <p className="small">Nothing to set up: a test key lives in this browser. Prefer your own wallet? Connect it here and you go straight to the lobby.</p>
             {found.length > 0 ? (
               <ul className="wallets">
                 {found.map((w) => (

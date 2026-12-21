@@ -2,15 +2,120 @@
 
 **Open the same pack. Slam a card. The market picks the winner.**
 
-Menko is a pack battle for 2 to 4 players on Solana. Everyone opens the same pack at the same moment, and every card is an amount of a real coin at its real price. Then you get one move: slam a card and call its price up or down. Its real move counts ×1000 until the bell. The biggest hand takes the whole pot.
-
-**Play it: https://menko-eight.vercel.app** (no wallet needed, devnet only) · [Docs](https://menko-eight.vercel.app/#/docs)
+**Play now: https://menko-eight.vercel.app** · no wallet, no sign-up, free · [Docs](https://menko-eight.vercel.app/#/docs) · [For judges: three minutes](JUDGES.md)
 
 ![Menko](app/public/og.png)
 
-Built for MagicBlock's Solana Blitz V11, "Play the Market". Short on time? Read [JUDGES.md](JUDGES.md).
+Built for MagicBlock's Solana Blitz V11, "Play the Market". It runs on Solana **devnet** with free test SOL.
 
-The name is from [menko](https://en.wikipedia.org/wiki/Menko), the Japanese card game where you slam your card down to win your friend's.
+**Contents:** [What it is](#what-it-is) · [Test every feature](#test-every-feature) · [If something goes wrong](#if-something-goes-wrong) · [Why](#why) · [How it works](#how-it-works) · [Proof](#proof-on-devnet) · [Safety](#safety) · [Run the code](#run-the-code)
+
+## What it is
+
+Menko is a one-minute card battle for 2 to 4 players.
+
+1. Everyone at the table opens the **same pack** at the same moment.
+2. Every card is an amount of a **real coin**, worth its real price right now. A "0.25 SOL" card is worth whatever 0.25 SOL is worth.
+3. You get one move, the **slam**: pick a card and call its price up or down. From then on its real price move counts 1,000 times.
+4. When the bell rings, the biggest hand **takes the whole pot**. The house keeps nothing.
+
+The name comes from [menko](https://en.wikipedia.org/wiki/Menko), the Japanese game where you slam your card down to win your friend's.
+
+| Word | Meaning |
+|---|---|
+| Pack | A short list of cards, each with its odds |
+| Slam | Your one move: a card, plus up or down |
+| Bell | The end of the 20-second slam window |
+| Pot | Everyone's entry added together |
+| Devnet | Solana's test network. Its SOL is free and has no value |
+| Rollup | MagicBlock's fast lane for Solana, where the battle is played |
+
+## Test every feature
+
+Follow this from top to bottom and you will have seen everything. Parts A to C need only a browser.
+
+### A. Learn it (1 minute, nothing on chain)
+
+| # | Do this | You should see |
+|---|---|---|
+| 1 | Open the [home page](https://menko-eight.vercel.app) and press **Slam it up** or **Slam it down** | The card's value moves with the live price for 10 seconds, then the result |
+| 2 | Press **Play now** and open the packs | A practice battle against a bot |
+| 3 | When the clock starts, press **Up** or **Down** under one of your cards | The card tilts and shows its multiplier, such as ×1.40 |
+| 4 | Wait for the bell | The winner, and a yellow box with the slam that would have been best |
+
+### B. Play a real battle as a guest (1 minute, on Solana devnet)
+
+| # | Do this | You should see |
+|---|---|---|
+| 5 | Open [Play](https://menko-eight.vercel.app/#/play), pick a pack, keep **Play a bot**, press **Start the battle** | A test key is made and funded for you, then the table opens |
+| 6 | Watch the three rounds | One card for you and one for the bot each round, drawn by MagicBlock VRF |
+| 7 | Slam a card | "Waiting for the bell" and a 20-second countdown |
+| 8 | Before the bell, press the three buttons under **Try to cheat** | Each says **Blocked**, with the program's answer and a link to the refused transaction |
+| 9 | Tap an emoji | It floats up the table, for everyone watching |
+| 10 | Wait for the bell | The result, your best slam, and then **Paid out** |
+
+![The cheat buttons, with all three attempts blocked](docs/img/cheat.png)
+
+### C. Check it and play again
+
+| # | Do this | You should see |
+|---|---|---|
+| 11 | Scroll to **What just happened** | Each move your browser sent, linked to Solana Explorer |
+| 12 | Look at **Check the draw yourself** | Your browser redoes every draw, and each round says **matches** |
+| 13 | Press **Watch the replay** | The battle again, rebuilt from what the chain stored, with the same final totals |
+| 14 | Press **Share on X** | A post with a link that opens the replay. You don't have to send it |
+| 15 | Press **Rematch** | A new battle with the same settings, in one click |
+
+![The result, with the best-slam box and Rematch](docs/img/result.png)
+
+### D. Play with a friend (2 minutes)
+
+| # | Do this | You should see |
+|---|---|---|
+| 16 | In Play, choose **Invite people**, then **Open the table** | An open table, a **Copy invite link** button and a QR code |
+| 17 | Scan the code with a phone, or open the link in a private window, then tap **Take this seat** | The battle starts on both screens. The second player needs no wallet either |
+| 18 | Slam on both screens | Both show the same cards, prices and winner |
+| 19 | Open the link in a third window without sitting down | You can watch the battle live |
+| 20 | Open another table and press **Close the table and refund** | "Cancelled", and the entry goes back to you |
+
+![An open table with its invite link and QR code](docs/img/invite.png)
+
+### E. Play with your own wallet (2 minutes)
+
+| # | Do this | You should see |
+|---|---|---|
+| 21 | Set your wallet to Devnet. In Phantom: **Settings → Developer Settings → Testnet Mode**, then Solana Devnet | Your devnet balance |
+| 22 | Press **Connect wallet** and pick Phantom, Solflare, Backpack or another Solana wallet | You go to the lobby, with your wallet at the top |
+| 23 | No test SOL? Click your address, then **Get test SOL** | Your balance goes up |
+| 24 | Start a battle and approve it | **One** approval. After that you slam with no pop-ups |
+| 25 | Win | The pot goes to your wallet, not to the browser's key |
+| 26 | Click your address, then **Disconnect and play as guest** | You're a guest again |
+
+### F. The other modes
+
+| # | Do this | You should see |
+|---|---|---|
+| 27 | In Play, open **Table options** and choose **Smallest hand (Crazy)** | The lowest hand wins, so you want your slam to fail |
+| 28 | Choose 3 or 4 players, or 5 rounds | A bigger table or longer hands. Bots fill the seats |
+| 29 | With 4 players, choose **2 v 2** | Each pair adds its hands together, and the winning pair splits the pot |
+| 30 | Try the **Meme Pack** and **Blue Chips** | Different coins, with their odds shown on the card |
+| 31 | Scroll down in Play | Battles being played, open seats, finished battles to replay, and the leaderboard |
+| 32 | Open [Docs → The slam](https://menko-eight.vercel.app/#/docs/slam) and drag the slider | How a small price move becomes a big swing |
+| 33 | Press the speaker at the top | Sound on or off |
+| 34 | Open the site on a phone | Everything works there too, with all your slam buttons on one screen |
+
+One feature can't be tested by hand: if MagicBlock's randomness or prices stop for three minutes, anyone can void the battle and every entry is refunded.
+
+## If something goes wrong
+
+| You see | Do this |
+|---|---|
+| "The test-SOL faucet is busy" | Wait a minute and try again. If you use a wallet, you can also get devnet SOL from [faucet.solana.com](https://faucet.solana.com) |
+| Your wallet shows 0 SOL | It's probably on Mainnet. Switch it to Devnet |
+| Your wallet isn't in the list | Refresh after installing it. On a phone, open Menko inside the wallet app's browser |
+| You cancelled the approval | Nothing was sent. Press the button again |
+| You missed the 20-second slam | The battle still finishes. Your cards count at their normal value |
+| You closed the tab mid-battle | Open the same link again. The battle can carry on from there |
 
 ## Why
 
@@ -19,37 +124,35 @@ Pack-battle sites are popular, and their players don't trust them. Reviews of on
 | Complaint | In Menko |
 |---|---|
 | The bots are rigged | A bot is labelled, paid for by whoever adds it, and draws from the same VRF output as you |
-| Fairness can't be checked | The battle page recomputes every card from the VRF output in your browser |
+| Fairness can't be checked | The battle page recomputes every card in your browser, and lets you try to cheat |
 | The site keeps a cut | The winner gets the whole pot |
 | Withdrawals get reversed | Nothing to withdraw: the program pays the winner from the vault |
 
-## How a battle runs
+## How it works
 
-1. **Sit down.** Each seat pays the same entry into a vault on Solana. The vault is never delegated.
-2. **Pull.** The table moves into an Ephemeral Rollup. Each round, one VRF draw deals a card to every seat.
-3. **Slam.** 20 seconds, one move per seat. The card's value becomes `value × (1 ± 1000 × price move)`, kept between 0 and 3×.
-4. **Bell.** Cards are valued at the oracle price, the result is committed to Solana, and the vault pays out.
+```mermaid
+flowchart LR
+  A[Sit down<br/>entry goes to the vault] --> B[Table moves<br/>to the rollup]
+  B --> C[Rounds<br/>VRF deals the cards]
+  C --> D[Slam<br/>20 seconds]
+  D --> E[Bell<br/>oracle prices]
+  E --> F[Result goes back<br/>to Solana]
+  F --> G[Vault pays<br/>the winner]
+```
 
-Why ×1000? We measured the feeds: over 20 seconds SOL, BTC and ETH typically moved 0.02–0.04% (`scripts/volatility.mjs`). Without the boost the market would almost never change a result.
+The entries wait in a vault that never leaves Solana. Only the table moves to the rollup.
 
-## Three ways to play
-
-- **Practice:** in your browser, with live prices. Nothing goes on chain.
-- **Guest:** a real devnet battle with a test key made and funded for you.
-- **Your wallet:** Phantom, Solflare, Backpack or any Wallet Standard wallet. You approve once per battle. That one transaction pays your seat, names a session key, adds the bots and moves the table to the rollup.
-
-Also in the game: Crazy mode (lowest hand wins), 2v2, invite links, spectating, and live reactions.
-
-## What MagicBlock does here
-
-| Product | Used for | Code |
+| MagicBlock product | Used for | Code |
 |---|---|---|
 | Ephemeral Rollups | Pulls, slams, reactions and the bell, with no fees or pop-ups | `delegate_battle`, `settle` |
 | VRF, inside the rollup | Every card, and every bot's slam | `request_round`, `round_callback` |
-| Session keys (our own, in the program) | One wallet approval per battle; the key can only slam for its own seat | `set_session`, `slam` |
 | Pricing Oracle | Slam and bell prices from 13 live feeds | `oracle.rs` |
 
-In four test battles against a bot on the live site, click to payout took 35 to 49 seconds, and slams showed on screen in 0.5 to 2.1 seconds.
+Session keys are our own, inside the program (`set_session`): your wallet approves once, and your browser's key can then slam for that seat only.
+
+**The slam:** `value × (1 ± 1000 × price move)`, kept between 0 and 3×. Why 1,000? We measured the feeds: over 20 seconds SOL, BTC and ETH typically moved 0.02–0.04% (`scripts/volatility.mjs`). Without the boost the market would almost never change a result.
+
+**Speed:** in four test battles against a bot on the live site, click to payout took 35 to 49 seconds, and slams showed on screen in 0.5 to 2.1 seconds.
 
 ## Proof on devnet
 
@@ -96,17 +199,34 @@ The same script tries to cheat, and fails if any of these 9 attacks is accepted:
 
 **Limits.** Devnet only and not audited. The abandon path hasn't been exercised on a live stall. Practice mode draws cards in your browser and is labelled as such; only its prices are live.
 
-## Run it
+## Run the code
+
+You need Node 20 or newer. To rebuild the program you also need Rust and the Solana CLI.
+
+**The web app**, using the program already on devnet:
+
+```bash
+git clone https://github.com/Alike001/menko && cd menko/app
+npm install
+npm run dev        # http://localhost:5173
+```
+
+Practice and wallet play work straight away. Guest play needs a faucet: set `FUNDER_SECRET` to the secret-key array of a devnet wallet that holds some test SOL. Never use a wallet with real funds.
+
+**The program and its tests:**
 
 ```bash
 cargo test --manifest-path programs/menko/Cargo.toml --lib
 cargo build-sbf --arch v3 --manifest-path programs/menko/Cargo.toml   # devnet rejects v0 builds
 
-cd scripts && npm i
-KEYPAIR=~/wallet.json npx tsx e2e.ts eu      # full battle plus cheat attempts
-KEYPAIR=~/wallet.json npx tsx cancel.ts      # refund path
-
-cd ../app && npm i && npm run dev            # set FUNDER_SECRET to run the devnet faucet
+cd scripts && npm install
+KEYPAIR=~/wallet.json npx tsx e2e.ts eu      # a full battle plus 9 cheat attempts
+KEYPAIR=~/wallet.json npx tsx cancel.ts      # the refund path
 ```
 
-`programs/menko` is the Anchor program, `app` the web app, `scripts` the devnet runs. What broke along the way is in [docs/SPIKE.md](docs/SPIKE.md).
+| Folder | What's in it |
+|---|---|
+| `programs/menko` | The Anchor program |
+| `app` | The web app and its MDX docs (`app/src/docs`) |
+| `scripts` | Devnet test runs |
+| `docs` | [What broke along the way](docs/SPIKE.md) and the [design notes](docs/DESIGN.md) |

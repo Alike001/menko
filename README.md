@@ -52,7 +52,7 @@ Follow this from top to bottom and you will have seen everything. Parts A to C n
 | 7 | Slam a card | "Waiting for the bell" and a 20-second countdown |
 | 8 | Before the bell, press the three buttons under **Try to cheat** | Each says **Blocked**, with the program's answer and a link to the refused transaction |
 | 9 | Tap an emoji | It floats up the table, for everyone watching |
-| 10 | Wait for the bell | The result, your best slam, and then **Paid out** |
+| 10 | Wait for the bell | The result, your best slam, and then **Paid out**. If the bot wins, the pot still comes back to you, because you paid for its seat |
 
 ![The cheat buttons, with all three attempts blocked](docs/img/cheat.png)
 
@@ -123,7 +123,7 @@ Pack-battle sites are popular, and their players don't trust them. Reviews of on
 
 | Complaint | In Menko |
 |---|---|
-| The bots are rigged | A bot is labelled, paid for by whoever adds it, and draws from the same VRF output as you |
+| The bots are rigged | A bot is labelled, paid for by whoever adds it, and draws from the same VRF output as you. If it wins, its share goes to the player who paid for it |
 | Fairness can't be checked | The battle page recomputes every card in your browser, and lets you try to cheat |
 | The site keeps a cut | The winner gets the whole pot |
 | Withdrawals get reversed | Nothing to withdraw: the program pays the winner from the vault |

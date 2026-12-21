@@ -242,6 +242,13 @@ export function BattlePage({ address, replay: autoReplay, burner }: { address: s
           {winners.length > 1 ? "split" : winners[0] === mySeat ? "win" : "wins"} the {pot} SOL pot
           {" · "}
           {winners.map((w) => fmtUsd(values[w])).join(" / ")} at the bell
+          {winners.some((w) => b.isBot[w]) && (
+            <small className="bot-note">
+              {mine && winners.every((w) => !b.isBot[w] || b.seats[w] === b.seats[mySeat])
+                ? "You paid for the bot's seat, so its winnings come back to you."
+                : "A bot's winnings go to the player who paid for its seat."}
+            </small>
+          )}
         </div>
       )}
 

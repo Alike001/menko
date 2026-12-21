@@ -1319,3 +1319,8 @@
     flex-basis: 100%;
   }
 }
+.bot-note {
+  display: block;
+  margin-top: 0.25rem;
+  opacity: 0.8;
+}

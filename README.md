@@ -4,6 +4,8 @@
 
 **Play now: https://menko-eight.vercel.app** · no wallet, no sign-up, free · [Docs](https://menko-eight.vercel.app/#/docs) · [For judges: three minutes](JUDGES.md)
 
+**Watch the 2-minute demo: https://youtu.be/UJLnjRT7u8U**
+
 ![Menko](app/public/og.png)
 
 Built for MagicBlock's Solana Blitz V11, "Play the Market". It runs on Solana **devnet** with free test SOL.
@@ -177,7 +179,7 @@ Session keys are our own, inside the program (`set_session`): your wallet approv
 
 Program: [`FpMg7neoTEQGmwXP4kYzgBMPUdGSCN23xqLM4DMr6314`](https://explorer.solana.com/address/FpMg7neoTEQGmwXP4kYzgBMPUdGSCN23xqLM4DMr6314?cluster=devnet)
 
-**Every battle so far, with its links: [docs/BATTLES.md](docs/BATTLES.md).** 90 battles, 72 paid out, 37 of them sealed. Each row links the battle, the transaction that opened it and the one that paid or refunded it. `npx tsx scripts/ledger.ts` writes a fresh list; it only reads.
+**Every battle so far, with its links: [docs/BATTLES.md](docs/BATTLES.md).** 98 battles, 79 paid out, 44 of them sealed. Each row links the battle, the transaction that opened it and the one that paid or refunded it. `npx tsx scripts/ledger.ts` writes a fresh list; it only reads.
 
 Below, two battles step by step: one sealed, one in the open.
 
